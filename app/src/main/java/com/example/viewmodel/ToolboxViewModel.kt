@@ -1,0 +1,254 @@
+package com.example.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.PreferencesRepository
+import com.example.data.local.CalcHistoryEntity
+import com.example.data.local.CounterItemEntity
+import com.example.data.local.DayEventEntity
+import com.example.data.local.DecisionPresetEntity
+import com.example.data.local.LocalToolboxRepository
+import com.example.data.local.PomodoroRecordEntity
+import com.example.data.local.ScoreMatchEntity
+import com.example.data.local.TeleprompterScriptEntity
+import com.example.data.local.ToolboxDatabase
+import com.example.model.ToolSpec
+import com.example.model.ToolboxCatalog
+import com.example.ui.theme.ThemeMode
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class ToolboxUiState(
+    val searchQuery: String = "",
+    val favoriteKeys: Set<String> = emptySet(),
+    val recentKeys: List<String> = emptyList(),
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = false,
+    val hapticEnabled: Boolean = true
+) {
+    val favoriteTools: List<ToolSpec>
+        get() = ToolboxCatalog.allTools.filter { it.id.key in favoriteKeys }
+
+    val recentTools: List<ToolSpec>
+        get() = recentKeys.mapNotNull { ToolboxCatalog.findByKey(it) }
+}
+
+data class LocalDataSummary(
+    val calcHistoryCount: Int = 0,
+    val decisionPresetsCount: Int = 0,
+    val scriptsCount: Int = 0,
+    val scoreMatchesCount: Int = 0,
+    val dayEventsCount: Int = 0,
+    val countersCount: Int = 0,
+    val pomodoroCount: Int = 0
+)
+
+class ToolboxViewModel(application: Application) : AndroidViewModel(application) {
+    private val prefsRepository = PreferencesRepository(application.applicationContext)
+    private val localRepo = LocalToolboxRepository(
+        ToolboxDatabase.getInstance(application.applicationContext)
+    )
+    private val searchQueryFlow = MutableStateFlow("")
+
+    init {
+        viewModelScope.launch {
+            localRepo.ensureSeeded()
+        }
+    }
+
+    val uiState: StateFlow<ToolboxUiState> = combine(
+        searchQueryFlow,
+        prefsRepository.favoriteToolIds,
+        prefsRepository.recentToolIds,
+        prefsRepository.themeMode,
+        prefsRepository.dynamicColor,
+        prefsRepository.hapticEnabled
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        ToolboxUiState(
+            searchQuery = values[0] as String,
+            favoriteKeys = values[1] as Set<String>,
+            recentKeys = values[2] as List<String>,
+            themeMode = values[3] as ThemeMode,
+            dynamicColor = values[4] as Boolean,
+            hapticEnabled = values[5] as Boolean
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ToolboxUiState()
+    )
+
+    val calcHistory: StateFlow<List<CalcHistoryEntity>> = localRepo.calcHistory
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val decisionPresets: StateFlow<List<DecisionPresetEntity>> = localRepo.decisionPresets
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val teleprompterScripts: StateFlow<List<TeleprompterScriptEntity>> = localRepo.teleprompterScripts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val scoreMatches: StateFlow<List<ScoreMatchEntity>> = localRepo.scoreMatches
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val dayEvents: StateFlow<List<DayEventEntity>> = localRepo.dayEvents
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val counters: StateFlow<List<CounterItemEntity>> = localRepo.counters
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val pomodoroRecords: StateFlow<List<PomodoroRecordEntity>> = localRepo.pomodoroRecords
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val localSummary: StateFlow<LocalDataSummary> = combine(
+        calcHistory,
+        decisionPresets,
+        teleprompterScripts,
+        scoreMatches,
+        dayEvents,
+        counters,
+        pomodoroRecords
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        LocalDataSummary(
+            calcHistoryCount = (values[0] as List<*>).size,
+            decisionPresetsCount = (values[1] as List<*>).size,
+            scriptsCount = (values[2] as List<*>).size,
+            scoreMatchesCount = (values[3] as List<*>).size,
+            dayEventsCount = (values[4] as List<*>).size,
+            countersCount = (values[5] as List<*>).size,
+            pomodoroCount = (values[6] as List<*>).size
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalDataSummary())
+
+    // Preferences
+    fun updateSearchQuery(query: String) {
+        searchQueryFlow.value = query
+    }
+
+    fun toggleFavorite(toolKey: String) {
+        viewModelScope.launch { prefsRepository.toggleFavorite(toolKey) }
+    }
+
+    fun onToolOpened(toolKey: String) {
+        viewModelScope.launch { prefsRepository.recordRecent(toolKey) }
+    }
+
+    fun clearRecents() {
+        viewModelScope.launch { prefsRepository.clearRecents() }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { prefsRepository.setThemeMode(mode) }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch { prefsRepository.setDynamicColor(enabled) }
+    }
+
+    fun setHapticEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepository.setHapticEnabled(enabled) }
+    }
+
+    // Calculator
+    fun addCalcStep(expression: String, result: String) {
+        viewModelScope.launch { localRepo.addCalcStep(expression, result) }
+    }
+
+    fun deleteCalcStep(id: Long) {
+        viewModelScope.launch { localRepo.deleteCalcStep(id) }
+    }
+
+    fun clearCalcHistory() {
+        viewModelScope.launch { localRepo.clearCalcHistory() }
+    }
+
+    // Decision Wheel
+    fun parsePresetOptions(json: String): List<String> = localRepo.parseOptions(json)
+
+    fun saveDecisionPreset(title: String, options: List<String>, existingId: Long? = null) {
+        viewModelScope.launch { localRepo.saveDecisionPreset(title, options, existingId) }
+    }
+
+    fun deleteDecisionPreset(id: Long) {
+        viewModelScope.launch { localRepo.deleteDecisionPreset(id) }
+    }
+
+    // Teleprompter
+    fun saveScript(title: String, content: String, existingId: Long? = null) {
+        viewModelScope.launch { localRepo.saveScript(title, content, existingId) }
+    }
+
+    fun deleteScript(id: Long) {
+        viewModelScope.launch { localRepo.deleteScript(id) }
+    }
+
+    // Scoreboard
+    fun saveScoreMatch(teamA: String, teamB: String, scoreA: Int, scoreB: Int) {
+        viewModelScope.launch { localRepo.addScoreMatch(teamA, teamB, scoreA, scoreB) }
+    }
+
+    fun deleteScoreMatch(id: Long) {
+        viewModelScope.launch { localRepo.deleteScoreMatch(id) }
+    }
+
+    fun clearScoreMatches() {
+        viewModelScope.launch { localRepo.clearScoreMatches() }
+    }
+
+    // Days Counter
+    fun saveDayEvent(
+        title: String,
+        targetUtcMillis: Long,
+        categoryTag: String,
+        isPinned: Boolean,
+        existingId: Long? = null
+    ) {
+        viewModelScope.launch {
+            localRepo.saveDayEvent(title, targetUtcMillis, categoryTag, isPinned, existingId)
+        }
+    }
+
+    fun toggleDayPin(event: DayEventEntity) {
+        viewModelScope.launch { localRepo.toggleDayPin(event) }
+    }
+
+    fun deleteDayEvent(id: Long) {
+        viewModelScope.launch { localRepo.deleteDayEvent(id) }
+    }
+
+    // Counters
+    fun addCounter(title: String, step: Int, target: Int) {
+        viewModelScope.launch { localRepo.addCounter(title, step, target) }
+    }
+
+    fun updateCounter(item: CounterItemEntity) {
+        viewModelScope.launch { localRepo.updateCounter(item) }
+    }
+
+    fun deleteCounter(id: Long) {
+        viewModelScope.launch { localRepo.deleteCounter(id) }
+    }
+
+    // Pomodoro
+    fun recordPomodoroSession(minutes: Int) {
+        viewModelScope.launch { localRepo.recordPomodoroSession(minutes) }
+    }
+
+    fun clearPomodoroRecords() {
+        viewModelScope.launch { localRepo.clearPomodoroRecords() }
+    }
+
+    // Clear all local database records
+    fun resetAllLocalData() {
+        viewModelScope.launch {
+            localRepo.resetAllLocalData()
+            prefsRepository.clearRecents()
+        }
+    }
+}

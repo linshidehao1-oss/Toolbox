@@ -1,0 +1,6 @@
+{
+  "name": "轻巧工具箱",
+  "description": "简单实用的安卓效率与日常小工具集合，内置翻页时钟、带过程计算器、单位换算、商品比价、帮我做决定、提词器、补光灯、计分板、二维码生成、人民币大写转换等实用工具。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

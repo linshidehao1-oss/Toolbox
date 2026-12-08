@@ -1,0 +1,319 @@
+package com.example.ui.screens.tools.efficiency
+
+import android.media.AudioManager
+import android.media.ToneGenerator
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.local.PomodoroRecordEntity
+import com.example.ui.components.ToolTopAppBar
+import com.example.ui.theme.AccentCyan
+import com.example.ui.theme.AccentEmerald
+import com.example.ui.theme.JetBrainsMonoFamily
+import kotlinx.coroutines.delay
+import java.util.Calendar
+
+private enum class FocusMode(val label: String, val defaultMinutes: Int) {
+    FOCUS("专注", 25),
+    SHORT_BREAK("短休", 5),
+    LONG_BREAK("长休", 15)
+}
+
+@Composable
+fun PomodoroScreen(
+    records: List<PomodoroRecordEntity>,
+    onRecordSession: (Int) -> Unit,
+    onClearRecords: () -> Unit,
+    isFavorite: Boolean,
+    hapticEnabled: Boolean,
+    onBack: () -> Unit,
+    onToggleFavorite: () -> Unit
+) {
+    var mode by remember { mutableStateOf(FocusMode.FOCUS) }
+    var customFocusMin by remember { mutableIntStateOf(25) }
+    var remainingSeconds by remember { mutableIntStateOf(25 * 60) }
+    var isRunning by remember { mutableStateOf(false) }
+    var soundEnabled by remember { mutableStateOf(true) }
+
+    val activeMinutes = if (mode == FocusMode.FOCUS) customFocusMin else mode.defaultMinutes
+    val totalSeconds = (activeMinutes * 60).coerceAtLeast(60)
+    val progress by animateFloatAsState(
+        targetValue = (remainingSeconds.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f),
+        label = "pomodoro_ring"
+    )
+
+    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+
+    val todayStartMillis = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+    val todayMinutes = remember(records, todayStartMillis) {
+        records.filter { it.completedAt >= todayStartMillis }.sumOf { it.minutes }
+    }
+
+    DisposableEffect(isRunning, view) {
+        val prev = view.keepScreenOn
+        if (isRunning) view.keepScreenOn = true
+        onDispose { view.keepScreenOn = prev }
+    }
+
+    LaunchedEffect(isRunning, mode) {
+        while (isRunning && remainingSeconds > 0) {
+            delay(1000L)
+            remainingSeconds -= 1
+            if (remainingSeconds == 0) {
+                isRunning = false
+                if (mode == FocusMode.FOCUS) {
+                    onRecordSession(activeMinutes)
+                }
+                if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                if (soundEnabled) {
+                    runCatching {
+                        ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75)
+                            .startTone(ToneGenerator.TONE_PROP_ACK, 350)
+                    }
+                }
+            }
+        }
+    }
+
+    val mins = remainingSeconds / 60
+    val secs = remainingSeconds % 60
+    val timeString = "${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}"
+    val ringColor = if (mode == FocusMode.FOCUS) AccentCyan else AccentEmerald
+
+    Scaffold(
+        topBar = {
+            ToolTopAppBar(
+                title = "番茄专注",
+                isFavorite = isFavorite,
+                hapticEnabled = hapticEnabled,
+                onBack = onBack,
+                onToggleFavorite = onToggleFavorite,
+                actions = {
+                    IconButton(onClick = { soundEnabled = !soundEnabled }) {
+                        Icon(
+                            imageVector = if (soundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                            contentDescription = "完成提示音"
+                        )
+                    }
+                    if (records.isNotEmpty()) {
+                        IconButton(onClick = onClearRecords) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "清空专注记录")
+                        }
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 520.dp)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    ) {
+                        FocusMode.entries.forEach { item ->
+                            val minsLabel = if (item == FocusMode.FOCUS) "$customFocusMin" else "${item.defaultMinutes}"
+                            FilterChip(
+                                selected = mode == item,
+                                onClick = {
+                                    isRunning = false
+                                    mode = item
+                                    remainingSeconds = (if (item == FocusMode.FOCUS) customFocusMin else item.defaultMinutes) * 60
+                                },
+                                label = { Text("${item.label} ${minsLabel}m") },
+                                modifier = Modifier.testTag("pomodoro_mode_${item.name.lowercase()}")
+                            )
+                        }
+                    }
+
+                    if (mode == FocusMode.FOCUS && !isRunning) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(0.85f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("时长", style = MaterialTheme.typography.labelMedium)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Slider(
+                                value = customFocusMin.toFloat(),
+                                onValueChange = {
+                                    customFocusMin = it.toInt()
+                                    remainingSeconds = customFocusMin * 60
+                                },
+                                valueRange = 5f..60f,
+                                steps = 10,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier.size(250.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val stroke = 16.dp.toPx()
+                        drawArc(
+                            color = trackColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = ringColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f * progress,
+                            useCenter = false,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = timeString,
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 52.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("pomodoro_time_text")
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (remainingSeconds == 0) "本轮已完成！" else "${mode.label}中",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    ) {
+                        Text(
+                            text = "今日已专注 ${todayMinutes} 分钟 · 累计 ${records.size} 次",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                isRunning = false
+                                remainingSeconds = activeMinutes * 60
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp)
+                                .testTag("pomodoro_reset_button"),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("重置")
+                        }
+                        Button(
+                            onClick = {
+                                if (remainingSeconds == 0) remainingSeconds = activeMinutes * 60
+                                isRunning = !isRunning
+                            },
+                            modifier = Modifier
+                                .weight(1.5f)
+                                .height(52.dp)
+                                .testTag("pomodoro_play_button"),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isRunning) "暂停" else "开始计时")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

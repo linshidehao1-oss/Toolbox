@@ -1,0 +1,15 @@
+package com.example.navigation
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+object HomeRoute
+
+@Serializable
+object FavoritesRoute
+
+@Serializable
+object ProfileRoute
+
+@Serializable
+data class ToolRoute(val toolId: String)

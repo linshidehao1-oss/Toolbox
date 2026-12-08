@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">轻巧工具箱</string>
+    <string name="tab_home">首页</string>
+    <string name="tab_favorites">常用</string>
+    <string name="tab_profile">我的</string>
+    <string name="section_efficiency">效率 · efficiency</string>
+    <string name="section_tools">小工具 · tools</string>
+    <string name="search_placeholder">搜索工具名称或功能…</string>
+    <string name="cd_settings">设置</string>
+    <string name="cd_back">返回</string>
+    <string name="cd_favorite">收藏到常用</string>
+    <string name="cd_unfavorite">从常用移除</string>
+    <string name="cd_copy">复制结果</string>
+</resources>
