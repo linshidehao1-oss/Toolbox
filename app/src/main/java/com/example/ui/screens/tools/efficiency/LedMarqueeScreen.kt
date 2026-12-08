@@ -296,10 +296,11 @@ fun LedMarqueeScreen(
                     val isDevicePortrait = maxHeight > maxWidth
                     val shouldRotate90 = isDevicePortrait && forceLandscapeText
                     val shortSideDp = minOf(maxWidth, maxHeight).value
+                    val maxFullFont = (shortSideDp * 0.72f).coerceAtLeast(36f)
                     val fullScreenFontSize = if (fitScreenSize) {
                         (shortSideDp * 0.62f).coerceIn(80f, 260f).sp
                     } else {
-                        (fontSizeSp * 1.45f).coerceIn(36f, shortSideDp * 0.72f).sp
+                        (fontSizeSp * 1.45f).coerceIn(36f, maxFullFont).sp
                     }
 
                     if (shouldRotate90) {
@@ -401,17 +402,18 @@ fun LedMarqueeScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f)
+                            .weight(0.42f)
                             .clickable { fullScreenMode = true },
                         shape = RoundedCornerShape(24.dp),
                         color = boardBgColor,
                         shadowElevation = 4.dp
                     ) {
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            val maxPreviewFont = (maxHeight.value * 0.65f).coerceAtLeast(24f)
                             val previewFontSize = if (fitScreenSize) {
-                                (maxHeight.value * 0.52f).coerceIn(64f, 170f).sp
+                                (maxHeight.value * 0.52f).coerceIn(48f, 170f).sp
                             } else {
-                                fontSizeSp.coerceIn(24f, maxHeight.value * 0.65f).sp
+                                fontSizeSp.coerceIn(24f, maxPreviewFont).sp
                             }
                             MarqueeScrollingTrack(
                                 text = text.ifBlank { "请输入弹幕文字" },
@@ -451,7 +453,9 @@ fun LedMarqueeScreen(
                     }
 
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(0.58f),
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surface,
                         tonalElevation = 1.dp
