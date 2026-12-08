@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,7 +67,7 @@ fun CounterScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    var activeId by remember { mutableLongStateOf(-1L) }
+    var activeId by rememberSaveable { mutableLongStateOf(-1L) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var newTitle by remember { mutableStateOf("") }
     var newTarget by remember { mutableStateOf("100") }

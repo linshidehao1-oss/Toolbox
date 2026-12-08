@@ -19,9 +19,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.LocalOffer
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -146,7 +146,8 @@ fun PriceCompareScreen(
                 ) {
                     CompareDimension.entries.forEach { dim ->
                         val selected = dimension == dim
-                        AssistChip(
+                        FilterChip(
+                            selected = selected,
                             onClick = {
                                 dimension = dim
                                 val defaultUnit = CompareUnit.entries.first { it.dimension == dim }
@@ -155,13 +156,7 @@ fun PriceCompareScreen(
                                 }
                             },
                             label = { Text(dim.label.substringBefore(" ")) },
-                            modifier = Modifier.weight(1f),
-                            border = if (selected) {
-                                androidx.compose.foundation.BorderStroke(
-                                    1.5.dp,
-                                    MaterialTheme.colorScheme.primary
-                                )
-                            } else null
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
@@ -250,7 +245,7 @@ fun PriceCompareScreen(
                             ) {
                                 OutlinedTextField(
                                     value = item.priceText,
-                                    onValueChange = { items[index] = item.copy(priceText = it) },
+                                    onValueChange = { items[index] = item.copy(priceText = sanitizeDecimal(it)) },
                                     label = { Text("标价 (¥)") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     singleLine = true,
@@ -261,7 +256,7 @@ fun PriceCompareScreen(
                                 )
                                 OutlinedTextField(
                                     value = item.couponText,
-                                    onValueChange = { items[index] = item.copy(couponText = it) },
+                                    onValueChange = { items[index] = item.copy(couponText = sanitizeDecimal(it)) },
                                     label = { Text("立减/券 (¥)") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     singleLine = true,
@@ -277,9 +272,9 @@ fun PriceCompareScreen(
                             ) {
                                 OutlinedTextField(
                                     value = item.packCountText,
-                                    onValueChange = { items[index] = item.copy(packCountText = it) },
+                                    onValueChange = { items[index] = item.copy(packCountText = it.filter(Char::isDigit).take(4)) },
                                     label = { Text("件/瓶数") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.weight(0.8f)
@@ -287,7 +282,7 @@ fun PriceCompareScreen(
                                 Text("×", fontWeight = FontWeight.Bold)
                                 OutlinedTextField(
                                     value = item.amountText,
-                                    onValueChange = { items[index] = item.copy(amountText = it) },
+                                    onValueChange = { items[index] = item.copy(amountText = sanitizeDecimal(it)) },
                                     label = { Text("单件规格") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     singleLine = true,
@@ -321,20 +316,27 @@ fun PriceCompareScreen(
                                 }
                             }
 
+                            val rawPrice = item.priceText.toDoubleOrNull()
+                            val rawCoupon = item.couponText.toDoubleOrNull() ?: 0.0
+                            val invalidNet = rawPrice != null && (rawPrice - rawCoupon) <= 0.0
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (unitPrice != null) {
-                                        "${dimension.baseLabel}：¥${String.format(Locale.CHINA, "%.2f", unitPrice)}"
-                                    } else {
-                                        "请输入有效价格与规格"
+                                    text = when {
+                                        unitPrice != null -> "${dimension.baseLabel}：¥${String.format(Locale.CHINA, "%.2f", unitPrice)}"
+                                        invalidNet -> "立减金额已大于或等于标价"
+                                        else -> "请输入有效价格与规格"
                                     },
                                     fontFamily = JetBrainsMonoFamily,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (isWinner) AccentEmerald else MaterialTheme.colorScheme.onSurface
+                                    color = when {
+                                        isWinner -> AccentEmerald
+                                        invalidNet -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    }
                                 )
                                 if (isWinner) {
                                     Text(
@@ -381,4 +383,18 @@ fun PriceCompareScreen(
             }
         }
     }
+}
+
+private fun sanitizeDecimal(raw: String): String {
+    val sb = StringBuilder()
+    var hasDot = false
+    for (c in raw) {
+        if (c.isDigit()) {
+            sb.append(c)
+        } else if (c == '.' && !hasDot) {
+            hasDot = true
+            sb.append(c)
+        }
+    }
+    return sb.toString().take(10)
 }

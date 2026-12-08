@@ -4,6 +4,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -256,7 +261,11 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                 NavHost(
                     navController = navController,
                     startDestination = HomeRoute,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    enterTransition = { fadeIn(animationSpec = tween(180)) },
+                    exitTransition = { fadeOut(animationSpec = tween(150)) },
+                    popEnterTransition = { fadeIn(animationSpec = tween(180)) },
+                    popExitTransition = { fadeOut(animationSpec = tween(150)) }
                 ) {
                     composable<HomeRoute> {
                         HomeScreen(
@@ -292,7 +301,32 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                         )
                     }
 
-                    composable<ToolRoute> { backStackEntry ->
+                    composable<ToolRoute>(
+                        enterTransition = {
+                            slideIntoContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                animationSpec = tween(220, easing = FastOutSlowInEasing)
+                            ) + fadeIn(animationSpec = tween(180))
+                        },
+                        exitTransition = {
+                            slideOutOfContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                animationSpec = tween(200, easing = FastOutSlowInEasing)
+                            ) + fadeOut(animationSpec = tween(150))
+                        },
+                        popEnterTransition = {
+                            slideIntoContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                animationSpec = tween(220, easing = FastOutSlowInEasing)
+                            ) + fadeIn(animationSpec = tween(180))
+                        },
+                        popExitTransition = {
+                            slideOutOfContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                animationSpec = tween(220, easing = FastOutSlowInEasing)
+                            ) + fadeOut(animationSpec = tween(150))
+                        }
+                    ) { backStackEntry ->
                         val route = backStackEntry.toRoute<ToolRoute>()
                         val toolId = ToolId.fromKey(route.toolId) ?: ToolId.CALCULATOR
                         val isFav = toolId.key in uiState.favoriteKeys

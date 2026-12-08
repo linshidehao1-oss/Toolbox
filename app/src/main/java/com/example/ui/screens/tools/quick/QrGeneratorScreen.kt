@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,7 +77,7 @@ fun QrGeneratorScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    var content by remember { mutableStateOf("https://developer.android.com") }
+    var content by rememberSaveable { mutableStateOf("https://developer.android.com") }
     var qrColor by remember { mutableStateOf(Color(0xFF14161D)) }
     var ecLevel by remember { mutableStateOf(ErrorCorrectionLevel.M) }
 

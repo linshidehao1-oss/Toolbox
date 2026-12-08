@@ -1,5 +1,6 @@
 package com.example.ui.screens.tools.efficiency
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -52,12 +53,15 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -79,23 +83,28 @@ fun TeleprompterScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    var activeScriptId by remember { mutableLongStateOf(-1L) }
-    var scriptTitle by remember { mutableStateOf("新台本") }
-    var scriptBody by remember { mutableStateOf("") }
-    var isEditing by remember { mutableStateOf(false) }
+    var activeScriptId by rememberSaveable { mutableLongStateOf(-1L) }
+    var scriptTitle by rememberSaveable { mutableStateOf("新台本") }
+    var scriptBody by rememberSaveable { mutableStateOf("") }
+    var isEditing by rememberSaveable { mutableStateOf(false) }
     var isScrolling by remember { mutableStateOf(false) }
     var countdownSec by remember { mutableIntStateOf(0) }
-    var scrollSpeed by remember { mutableFloatStateOf(40f) }
-    var fontSizeSp by remember { mutableFloatStateOf(28f) }
-    var mirrorMode by remember { mutableStateOf(false) }
-    var darkStudioMode by remember { mutableStateOf(true) }
+    var scrollSpeed by rememberSaveable { mutableFloatStateOf(40f) }
+    var fontSizeSp by rememberSaveable { mutableFloatStateOf(28f) }
+    var mirrorMode by rememberSaveable { mutableStateOf(false) }
+    var darkStudioMode by rememberSaveable { mutableStateOf(true) }
     var showNewDialog by remember { mutableStateOf(false) }
     var newTitleInput by remember { mutableStateOf("") }
 
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val density = LocalDensity.current
     val view = LocalView.current
+
+    BackHandler(enabled = isEditing) {
+        isEditing = false
+    }
 
     LaunchedEffect(scripts) {
         if (scripts.isNotEmpty() && scripts.none { it.id == activeScriptId }) {
@@ -120,14 +129,23 @@ fun TeleprompterScreen(
                     countdownSec -= 1
                 }
             }
+            val pxPerSec = with(density) { scrollSpeed.dp.toPx() }
+            var accumPx = 0f
+            var lastNanos = withFrameNanos { it }
             while (isScrolling && !isEditing) {
                 if (scrollState.value >= scrollState.maxValue) {
                     isScrolling = false
                     break
                 }
-                val stepPx = (scrollSpeed / 25f).coerceAtLeast(1f).toInt()
-                scrollState.scrollTo((scrollState.value + stepPx).coerceAtMost(scrollState.maxValue))
-                delay(16L)
+                val nowNanos = withFrameNanos { it }
+                val dt = ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                lastNanos = nowNanos
+                accumPx += pxPerSec * dt
+                val intStep = accumPx.toInt()
+                if (intStep >= 1) {
+                    accumPx -= intStep
+                    scrollState.scrollTo((scrollState.value + intStep).coerceAtMost(scrollState.maxValue))
+                }
             }
         }
     }

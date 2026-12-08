@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +69,8 @@ fun CalculatorPlusScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    var expression by remember { mutableStateOf("") }
+    var expression by rememberSaveable { mutableStateOf("") }
+    var justEvaluated by rememberSaveable { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val clipboard = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -84,15 +86,67 @@ fun CalculatorPlusScreen(
 
     fun appendToken(token: String) {
         tapHaptic()
+        val binaryOps = setOf("+", "-", "×", "÷")
+        val isDigitOrStart = token.all { it.isDigit() } || token == "(" || token == "√("
+
+        if (justEvaluated) {
+            justEvaluated = false
+            when {
+                token == "." -> {
+                    expression = "0."
+                    return
+                }
+                isDigitOrStart -> {
+                    expression = token
+                    return
+                }
+                // Operators (+, -, ×, ÷, %) continue chaining from evaluated result
+            }
+        }
+
+        if (token in binaryOps) {
+            if (expression.isEmpty()) {
+                if (token == "-") expression = "-"
+                return
+            }
+            val last = expression.last().toString()
+            if (last in binaryOps) {
+                // Allow replacing trailing binary operator unless expression is solely "-"
+                if (!(expression.length == 1 && expression == "-")) {
+                    expression = expression.dropLast(1) + token
+                }
+                return
+            }
+            if (last == "(" && token != "-") return
+        }
+
+        if (token == ".") {
+            val currentSegment = expression.takeLastWhile { it.isDigit() || it == '.' }
+            if ('.' in currentSegment) return
+            if (currentSegment.isEmpty()) {
+                expression += "0."
+                return
+            }
+        }
+
         expression += token
     }
 
     fun evaluateAndCommit() {
         tapHaptic()
+        if (expression.isBlank()) return
         val result = evaluateMathExpression(expression)
-        if (result != null && expression.isNotBlank()) {
-            onAddHistory(expression, result)
+        if (result != null) {
+            if (result != expression) {
+                onAddHistory(expression, result)
+            }
             expression = result
+            justEvaluated = true
+        } else {
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar("算式格式有误或除数不能为零")
+            }
         }
     }
 

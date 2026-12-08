@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.DropdownMenu
@@ -23,6 +24,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -31,6 +33,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +41,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -155,11 +159,11 @@ fun UnitConverterScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    var categoryIdx by remember { mutableIntStateOf(0) }
-    val category = UnitCatalog.categories[categoryIdx]
-    var fromIdx by remember(categoryIdx) { mutableIntStateOf(2.coerceAtMost(category.units.lastIndex)) }
-    var toIdx by remember(categoryIdx) { mutableIntStateOf(3.coerceAtMost(category.units.lastIndex)) }
-    var inputText by remember { mutableStateOf("1") }
+    var categoryIdx by rememberSaveable { mutableIntStateOf(0) }
+    val category = UnitCatalog.categories[categoryIdx.coerceIn(0, UnitCatalog.categories.lastIndex)]
+    var fromIdx by rememberSaveable { mutableIntStateOf(2.coerceAtMost(category.units.lastIndex)) }
+    var toIdx by rememberSaveable { mutableIntStateOf(3.coerceAtMost(category.units.lastIndex)) }
+    var inputText by rememberSaveable { mutableStateOf("1") }
 
     val clipboard = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -206,7 +210,14 @@ fun UnitConverterScreen(
                     UnitCatalog.categories.forEachIndexed { index, cat ->
                         FilterChip(
                             selected = categoryIdx == index,
-                            onClick = { categoryIdx = index },
+                            onClick = {
+                                if (categoryIdx != index) {
+                                    categoryIdx = index
+                                    val nextCat = UnitCatalog.categories[index]
+                                    fromIdx = 1.coerceAtMost(nextCat.units.lastIndex)
+                                    toIdx = 2.coerceAtMost(nextCat.units.lastIndex)
+                                }
+                            },
                             label = { Text(cat.name) },
                             modifier = Modifier.testTag("unit_cat_${cat.name}")
                         )
@@ -232,8 +243,30 @@ fun UnitConverterScreen(
                         )
                         OutlinedTextField(
                             value = inputText,
-                            onValueChange = { inputText = it },
+                            onValueChange = { raw ->
+                                inputText = sanitizeSignedDecimal(raw)
+                            },
                             label = { Text("输入数值") },
+                            trailingIcon = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(
+                                        onClick = {
+                                            inputText = if (inputText.startsWith("-")) {
+                                                inputText.removePrefix("-")
+                                            } else {
+                                                "-$inputText"
+                                            }
+                                        }
+                                    ) {
+                                        Text("±", fontWeight = FontWeight.Bold)
+                                    }
+                                    if (inputText.isNotEmpty()) {
+                                        IconButton(onClick = { inputText = "" }) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "清空")
+                                        }
+                                    }
+                                }
+                            },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
@@ -403,4 +436,20 @@ fun formatConvertedNumber(value: Double): String {
             .stripTrailingZeros()
             .toPlainString()
     }.getOrDefault(value.toString())
+}
+
+private fun sanitizeSignedDecimal(raw: String): String {
+    val sb = StringBuilder()
+    var hasDot = false
+    raw.forEachIndexed { idx, c ->
+        when {
+            c == '-' && idx == 0 -> sb.append(c)
+            c.isDigit() -> sb.append(c)
+            c == '.' && !hasDot -> {
+                hasDot = true
+                sb.append(c)
+            }
+        }
+    }
+    return sb.toString().take(18)
 }

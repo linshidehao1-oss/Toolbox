@@ -1,6 +1,9 @@
 package com.example.ui.screens.tools.efficiency
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -49,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,12 +84,18 @@ fun FillLightScreen(
         )
     }
 
-    var selectedColor by remember { mutableStateOf(presets[1].color) }
-    var useWarmthSlider by remember { mutableStateOf(false) }
-    var warmthFraction by remember { mutableFloatStateOf(0.5f) } // 0=warm 2700K, 1=cool 6500K
-    var brightness by remember { mutableFloatStateOf(0.85f) }
-    var breathingMode by remember { mutableStateOf(false) }
-    var controlsVisible by remember { mutableStateOf(true) }
+    var selectedColorIdx by rememberSaveable { mutableStateOf(1) }
+    var useWarmthSlider by rememberSaveable { mutableStateOf(false) }
+    var warmthFraction by rememberSaveable { mutableFloatStateOf(0.5f) } // 0=warm 2700K, 1=cool 6500K
+    var brightness by rememberSaveable { mutableFloatStateOf(0.85f) }
+    var breathingMode by rememberSaveable { mutableStateOf(false) }
+    var controlsVisible by rememberSaveable { mutableStateOf(true) }
+
+    val selectedColor = presets[selectedColorIdx.coerceIn(0, presets.lastIndex)].color
+
+    BackHandler(enabled = !controlsVisible) {
+        controlsVisible = true
+    }
 
     val transition = rememberInfiniteTransition(label = "fill_light_breath")
     val breathAlpha by transition.animateFloat(
@@ -106,7 +116,7 @@ fun FillLightScreen(
     val displayColor = if (breathingMode) baseColor.copy(alpha = breathAlpha) else baseColor
 
     val context = LocalContext.current
-    val activity = context as? Activity
+    val activity = remember(context) { context.findFillLightActivity() }
     val view = LocalView.current
 
     DisposableEffect(activity, view) {
@@ -284,15 +294,15 @@ fun FillLightScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            presets.forEach { preset ->
-                                val isSelected = !useWarmthSlider && selectedColor == preset.color
+                            presets.forEachIndexed { idx, preset ->
+                                val isSelected = !useWarmthSlider && selectedColorIdx == idx
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(12.dp))
                                         .clickable {
                                             useWarmthSlider = false
-                                            selectedColor = preset.color
+                                            selectedColorIdx = idx
                                         }
                                         .padding(4.dp)
                                         .testTag("fill_light_preset_${preset.name}")
@@ -342,3 +352,10 @@ fun FillLightScreen(
         }
     }
 }
+
+private tailrec fun Context.findFillLightActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findFillLightActivity()
+    else -> null
+}
+

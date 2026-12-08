@@ -33,21 +33,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,6 +64,7 @@ import com.example.ui.theme.AccentCoral
 import com.example.ui.theme.BrandIndigo
 import com.example.ui.theme.JetBrainsMonoFamily
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun ScoreboardScreen(
@@ -70,15 +77,29 @@ fun ScoreboardScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    var teamAName by remember { mutableStateOf("红方") }
-    var teamBName by remember { mutableStateOf("蓝方") }
-    var scoreA by remember { mutableIntStateOf(0) }
-    var scoreB by remember { mutableIntStateOf(0) }
-    var colorA by remember { mutableStateOf(AccentCoral) }
-    var colorB by remember { mutableStateOf(BrandIndigo) }
-    var timerRunning by remember { mutableStateOf(false) }
-    var elapsedSeconds by remember { mutableIntStateOf(0) }
+    var teamAName by rememberSaveable { mutableStateOf("红方") }
+    var teamBName by rememberSaveable { mutableStateOf("蓝方") }
+    var scoreA by rememberSaveable { mutableIntStateOf(0) }
+    var scoreB by rememberSaveable { mutableIntStateOf(0) }
+    var swappedColors by rememberSaveable { mutableStateOf(false) }
+    val colorA = if (swappedColors) BrandIndigo else AccentCoral
+    val colorB = if (swappedColors) AccentCoral else BrandIndigo
+    var timerRunning by rememberSaveable { mutableStateOf(false) }
+    var elapsedSeconds by rememberSaveable { mutableIntStateOf(0) }
+
     val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    DisposableEffect(timerRunning, view) {
+        if (timerRunning) {
+            view.keepScreenOn = true
+        }
+        onDispose {
+            view.keepScreenOn = false
+        }
+    }
 
     LaunchedEffect(timerRunning) {
         while (timerRunning) {
@@ -110,7 +131,8 @@ fun ScoreboardScreen(
                     }
                 }
             )
-        }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -149,7 +171,10 @@ fun ScoreboardScreen(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilledTonalButton(onClick = { timerRunning = !timerRunning }) {
+                            FilledTonalButton(onClick = {
+                                hapticClick()
+                                timerRunning = !timerRunning
+                            }) {
                                 Icon(
                                     imageVector = if (timerRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = null,
@@ -159,6 +184,7 @@ fun ScoreboardScreen(
                                 Text(if (timerRunning) "暂停" else "计时")
                             }
                             TextButton(onClick = {
+                                hapticClick()
                                 timerRunning = false
                                 elapsedSeconds = 0
                             }) { Text("归零") }
@@ -209,9 +235,7 @@ fun ScoreboardScreen(
                             val tmpS = scoreA
                             scoreA = scoreB
                             scoreB = tmpS
-                            val tmpC = colorA
-                            colorA = colorB
-                            colorB = tmpC
+                            swappedColors = !swappedColors
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -235,6 +259,15 @@ fun ScoreboardScreen(
                                     scoreA,
                                     scoreB
                                 )
+                                scope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar("本局比分已保存到本地记录")
+                                }
+                            } else {
+                                scope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar("当前尚未记分，无需归档")
+                                }
                             }
                             scoreA = 0
                             scoreB = 0

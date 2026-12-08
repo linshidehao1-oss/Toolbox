@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,11 +78,11 @@ fun PomodoroScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    var mode by remember { mutableStateOf(FocusMode.FOCUS) }
-    var customFocusMin by remember { mutableIntStateOf(25) }
-    var remainingSeconds by remember { mutableIntStateOf(25 * 60) }
-    var isRunning by remember { mutableStateOf(false) }
-    var soundEnabled by remember { mutableStateOf(true) }
+    var mode by rememberSaveable { mutableStateOf(FocusMode.FOCUS) }
+    var customFocusMin by rememberSaveable { mutableIntStateOf(25) }
+    var remainingSeconds by rememberSaveable { mutableIntStateOf(25 * 60) }
+    var isRunning by rememberSaveable { mutableStateOf(false) }
+    var soundEnabled by rememberSaveable { mutableStateOf(true) }
 
     val activeMinutes = if (mode == FocusMode.FOCUS) customFocusMin else mode.defaultMinutes
     val totalSeconds = (activeMinutes * 60).coerceAtLeast(60)
@@ -123,8 +124,10 @@ fun PomodoroScreen(
                 if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 if (soundEnabled) {
                     runCatching {
-                        ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75)
-                            .startTone(ToneGenerator.TONE_PROP_ACK, 350)
+                        val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75)
+                        tone.startTone(ToneGenerator.TONE_PROP_ACK, 350)
+                        delay(450L)
+                        tone.release()
                     }
                 }
             }

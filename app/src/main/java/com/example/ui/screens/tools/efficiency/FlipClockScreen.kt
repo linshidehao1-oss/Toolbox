@@ -1,5 +1,10 @@
 package com.example.ui.screens.tools.efficiency
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -23,8 +28,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -33,18 +42,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.example.ui.components.ToolTopAppBar
 import com.example.ui.theme.JetBrainsMonoFamily
 import kotlinx.coroutines.delay
@@ -59,17 +74,46 @@ fun FlipClockScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    var use24Hour by remember { mutableStateOf(true) }
-    var showSeconds by remember { mutableStateOf(true) }
-    var darkCardStyle by remember { mutableStateOf(true) }
-    var immersiveMode by remember { mutableStateOf(false) }
-    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    var use24Hour by rememberSaveable { mutableStateOf(true) }
+    var showSeconds by rememberSaveable { mutableStateOf(true) }
+    var darkCardStyle by rememberSaveable { mutableStateOf(true) }
+    var immersiveMode by rememberSaveable { mutableStateOf(false) }
+    var landscapeClock by rememberSaveable { mutableStateOf(false) }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
+    val context = LocalContext.current
+    val activity = remember(context) { context.findClockActivity() }
     val view = LocalView.current
+
+    BackHandler(enabled = immersiveMode) {
+        immersiveMode = false
+    }
+
     DisposableEffect(view) {
         val prev = view.keepScreenOn
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = prev }
+    }
+
+    DisposableEffect(landscapeClock, immersiveMode, activity, view) {
+        val window = activity?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        activity?.requestedOrientation = if (landscapeClock) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        if (immersiveMode) {
+            controller?.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -110,7 +154,15 @@ fun FlipClockScreen(
                     isFavorite = isFavorite,
                     hapticEnabled = hapticEnabled,
                     onBack = onBack,
-                    onToggleFavorite = onToggleFavorite
+                    onToggleFavorite = onToggleFavorite,
+                    actions = {
+                        IconButton(onClick = { landscapeClock = !landscapeClock }) {
+                            Icon(
+                                imageVector = Icons.Rounded.ScreenRotation,
+                                contentDescription = "切换横竖屏"
+                            )
+                        }
+                    }
                 )
             }
         }
@@ -301,3 +353,10 @@ private fun FlipDigitCard(
         }
     }
 }
+
+private tailrec fun Context.findClockActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findClockActivity()
+    else -> null
+}
+

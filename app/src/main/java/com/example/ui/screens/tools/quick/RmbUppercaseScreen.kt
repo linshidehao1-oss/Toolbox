@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +52,7 @@ fun RmbUppercaseScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    var amountInput by remember { mutableStateOf("1234.56") }
+    var amountInput by rememberSaveable { mutableStateOf("1234.56") }
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
@@ -89,7 +90,7 @@ fun RmbUppercaseScreen(
                 OutlinedTextField(
                     value = amountInput,
                     onValueChange = { raw ->
-                        if (raw.length <= 16 && raw.all { it.isDigit() || it == '.' }) {
+                        if (raw.length <= 16 && raw.all { it.isDigit() || it == '.' } && raw.count { it == '.' } <= 1) {
                             amountInput = raw
                         }
                     },
