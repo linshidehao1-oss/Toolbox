@@ -6,9 +6,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Pause
@@ -163,20 +167,62 @@ fun PomodoroScreen(
             )
         }
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 520.dp)
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
+            val isLandscape = maxWidth > maxHeight && maxWidth >= 520.dp
+            val ringSize = if (isLandscape) {
+                (maxHeight * 0.78f).coerceIn(150.dp, 250.dp)
+            } else {
+                (minOf(maxWidth, maxHeight) * 0.62f).coerceIn(180.dp, 250.dp)
+            }
+            val timerFontSize = if (ringSize < 190.dp) 40.sp else 52.sp
+
+            val ringView: @Composable () -> Unit = {
+                Box(
+                    modifier = Modifier.size(ringSize),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val stroke = 16.dp.toPx()
+                        drawArc(
+                            color = trackColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = ringColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f * progress,
+                            useCenter = false,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = timeString,
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = timerFontSize,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("pomodoro_time_text")
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (remainingSeconds == 0) "本轮已完成！" else "${mode.label}中",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            val modeControls: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -203,7 +249,7 @@ fun PomodoroScreen(
 
                     if (mode == FocusMode.FOCUS && !isRunning) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(0.85f),
+                            modifier = Modifier.fillMaxWidth(0.9f),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("时长", style = MaterialTheme.typography.labelMedium)
@@ -221,46 +267,9 @@ fun PomodoroScreen(
                         }
                     }
                 }
+            }
 
-                Box(
-                    modifier = Modifier.size(250.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val trackColor = MaterialTheme.colorScheme.surfaceVariant
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val stroke = 16.dp.toPx()
-                        drawArc(
-                            color = trackColor,
-                            startAngle = -90f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            style = Stroke(width = stroke, cap = StrokeCap.Round)
-                        )
-                        drawArc(
-                            color = ringColor,
-                            startAngle = -90f,
-                            sweepAngle = 360f * progress,
-                            useCenter = false,
-                            style = Stroke(width = stroke, cap = StrokeCap.Round)
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = timeString,
-                            fontFamily = JetBrainsMonoFamily,
-                            fontSize = 52.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.testTag("pomodoro_time_text")
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = if (remainingSeconds == 0) "本轮已完成！" else "${mode.label}中",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
+            val bottomActions: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -315,6 +324,53 @@ fun PomodoroScreen(
                             Text(if (isRunning) "暂停" else "开始计时")
                         }
                     }
+                }
+            }
+
+            if (isLandscape) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 820.dp)
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(24.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ringView()
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        modeControls()
+                        bottomActions()
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 520.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    modeControls()
+                    Spacer(modifier = Modifier.height(12.dp))
+                    ringView()
+                    Spacer(modifier = Modifier.height(12.dp))
+                    bottomActions()
                 }
             }
         }

@@ -5,9 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -206,16 +208,17 @@ fun TeleprompterScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
+            val isLandscape = maxWidth > maxHeight && maxWidth >= 520.dp
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 680.dp)
+                    .widthIn(max = if (isLandscape) 920.dp else 680.dp)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -250,130 +253,131 @@ fun TeleprompterScreen(
                     )
                 }
 
-                // Teleprompter Canvas / Editor
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    shape = RoundedCornerShape(22.dp),
-                    color = if (darkStudioMode && !isEditing) Color(0xFF101218) else MaterialTheme.colorScheme.surface,
-                    tonalElevation = 2.dp
-                ) {
-                    if (isEditing) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = scriptTitle,
-                                onValueChange = { scriptTitle = it },
-                                label = { Text("台本标题") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = scriptBody,
-                                onValueChange = { scriptBody = it },
-                                label = { Text("台本内容") },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                                    .testTag("teleprompter_script_input")
-                            )
-                            Button(
-                                onClick = {
-                                    onSaveScript(
-                                        scriptTitle.trim().ifEmpty { "未命名台本" },
-                                        scriptBody,
-                                        activeScriptId.takeIf { it > 0L }
-                                    )
-                                    isEditing = false
-                                    scope.launch { snackbarHostState.showSnackbar("台本已保存到本地") }
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                            ) {
-                                Icon(Icons.Rounded.Save, contentDescription = null)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("保存台本并返回提词")
-                            }
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(if (darkStudioMode) Color(0xFF101218) else MaterialTheme.colorScheme.surface)
-                        ) {
+                val teleprompterCanvas: @Composable (Modifier) -> Unit = { surfaceModifier ->
+                    Surface(
+                        modifier = surfaceModifier,
+                        shape = RoundedCornerShape(22.dp),
+                        color = if (darkStudioMode && !isEditing) Color(0xFF101218) else MaterialTheme.colorScheme.surface,
+                        tonalElevation = 2.dp
+                    ) {
+                        if (isEditing) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .verticalScroll(scrollState)
-                                    .padding(horizontal = 20.dp, vertical = 72.dp)
-                                    .graphicsLayer {
-                                        scaleX = if (mirrorMode) -1f else 1f
-                                    }
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = scriptBody.ifBlank { "请点击“编辑台本”输入内容" },
-                                    fontSize = fontSizeSp.sp,
-                                    lineHeight = (fontSizeSp * 1.5f).sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (darkStudioMode) Color(0xFFF8FAFC) else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.testTag("teleprompter_display_text")
+                                OutlinedTextField(
+                                    value = scriptTitle,
+                                    onValueChange = { scriptTitle = it },
+                                    label = { Text("台本标题") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
-                                Spacer(modifier = Modifier.height(220.dp))
+                                OutlinedTextField(
+                                    value = scriptBody,
+                                    onValueChange = { scriptBody = it },
+                                    label = { Text("台本内容") },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .testTag("teleprompter_script_input")
+                                )
+                                Button(
+                                    onClick = {
+                                        onSaveScript(
+                                            scriptTitle.trim().ifEmpty { "未命名台本" },
+                                            scriptBody,
+                                            activeScriptId.takeIf { it > 0L }
+                                        )
+                                        isEditing = false
+                                        scope.launch { snackbarHostState.showSnackbar("台本已保存到本地") }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Save, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("保存台本并返回提词")
+                                }
                             }
-
-                            // Center Reading Guide Band
+                        } else {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .align(Alignment.Center)
-                                    .padding(horizontal = 8.dp)
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(if (darkStudioMode) Color(0xFF101218) else MaterialTheme.colorScheme.surface)
                             ) {
-                                HorizontalDivider(
-                                    color = BrandIndigoLight.copy(alpha = 0.45f),
-                                    thickness = 1.5.dp
-                                )
-                            }
-
-                            if (isScrolling && countdownSec > 0) {
-                                Surface(
-                                    modifier = Modifier.align(Alignment.Center),
-                                    shape = RoundedCornerShape(24.dp),
-                                    color = Color.Black.copy(alpha = 0.72f)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(scrollState)
+                                        .padding(horizontal = 20.dp, vertical = 72.dp)
+                                        .graphicsLayer {
+                                            scaleX = if (mirrorMode) -1f else 1f
+                                        }
                                 ) {
                                     Text(
-                                        text = "$countdownSec",
-                                        fontSize = 56.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 32.dp, vertical = 14.dp)
+                                        text = scriptBody.ifBlank { "请点击“编辑台本”输入内容" },
+                                        fontSize = fontSizeSp.sp,
+                                        lineHeight = (fontSizeSp * 1.5f).sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (darkStudioMode) Color(0xFFF8FAFC) else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.testTag("teleprompter_display_text")
                                     )
+                                    Spacer(modifier = Modifier.height(220.dp))
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .align(Alignment.Center)
+                                        .padding(horizontal = 8.dp)
+                                ) {
+                                    HorizontalDivider(
+                                        color = BrandIndigoLight.copy(alpha = 0.45f),
+                                        thickness = 1.5.dp
+                                    )
+                                }
+
+                                if (isScrolling && countdownSec > 0) {
+                                    Surface(
+                                        modifier = Modifier.align(Alignment.Center),
+                                        shape = RoundedCornerShape(24.dp),
+                                        color = Color.Black.copy(alpha = 0.72f)
+                                    ) {
+                                        Text(
+                                            text = "$countdownSec",
+                                            fontSize = 56.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 32.dp, vertical = 14.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // Controls Panel
-                if (!isEditing) {
+                val controlsPanel: @Composable (Modifier) -> Unit = { panelModifier ->
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = panelModifier,
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surface,
                         tonalElevation = 1.dp
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier
+                                .then(if (isLandscape) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                                .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 FilterChip(
@@ -472,6 +476,35 @@ fun TeleprompterScreen(
                                 }
                             }
                         }
+                    }
+                }
+
+                if (isLandscape && !isEditing) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        teleprompterCanvas(
+                            Modifier
+                                .weight(1.3f)
+                                .fillMaxHeight()
+                        )
+                        controlsPanel(
+                            Modifier
+                                .weight(0.95f)
+                                .fillMaxHeight()
+                        )
+                    }
+                } else {
+                    teleprompterCanvas(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                    if (!isEditing) {
+                        controlsPanel(Modifier.fillMaxWidth())
                     }
                 }
             }

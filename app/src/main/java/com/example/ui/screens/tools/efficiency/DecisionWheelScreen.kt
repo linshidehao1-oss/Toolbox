@@ -240,6 +240,7 @@ fun DecisionWheelScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.82f)
+                        .widthIn(max = 340.dp)
                         .aspectRatio(1f),
                     contentAlignment = Alignment.Center
                 ) {

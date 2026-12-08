@@ -3,9 +3,11 @@ package com.example.ui.screens.tools.quick
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -145,26 +148,25 @@ fun CounterScreen(
             )
         }
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 520.dp)
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
+            val isLandscape = maxWidth > maxHeight && maxWidth >= 520.dp
+            val tapCircleSize = if (isLandscape) {
+                (maxHeight * 0.56f).coerceIn(116.dp, 160.dp)
+            } else {
+                164.dp
+            }
+
+            val selectorSection: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Counter selector row
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -205,11 +207,12 @@ fun CounterScreen(
                         }
                     }
                 }
+            }
 
-                // Giant count display + tap zone
+            val countReadoutSection: @Composable () -> Unit = {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
                         text = activeCounter.title,
@@ -219,7 +222,7 @@ fun CounterScreen(
                     Text(
                         text = activeCounter.count.toString(),
                         fontFamily = JetBrainsMonoFamily,
-                        fontSize = 76.sp,
+                        fontSize = if (isLandscape) 64.sp else 76.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.testTag("counter_value_text")
@@ -227,7 +230,7 @@ fun CounterScreen(
 
                     if (activeCounter.target > 0) {
                         Column(
-                            modifier = Modifier.fillMaxWidth(0.75f),
+                            modifier = Modifier.fillMaxWidth(0.8f),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             LinearProgressIndicator(
@@ -246,41 +249,44 @@ fun CounterScreen(
                             )
                         }
                     }
+                }
+            }
 
-                    Surface(
-                        onClick = {
-                            tapHaptic()
-                            if (activeCounter.id > 0L) {
-                                onUpdateCounter(activeCounter.copy(count = activeCounter.count + activeCounter.step))
-                            }
-                        },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        shadowElevation = 6.dp,
-                        modifier = Modifier
-                            .size(164.dp)
-                            .testTag("counter_tap_button")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = "加 ${activeCounter.step}",
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(44.dp)
-                                )
-                                Text(
-                                    text = "+${activeCounter.step}",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+            val tapCircleButton: @Composable () -> Unit = {
+                Surface(
+                    onClick = {
+                        tapHaptic()
+                        if (activeCounter.id > 0L) {
+                            onUpdateCounter(activeCounter.copy(count = activeCounter.count + activeCounter.step))
+                        }
+                    },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .size(tapCircleSize)
+                        .testTag("counter_tap_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "加 ${activeCounter.step}",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(40.dp)
+                            )
+                            Text(
+                                text = "+${activeCounter.step}",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
+            }
 
-                // Bottom -step & Reset
+            val bottomActionsRow: @Composable () -> Unit = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -323,6 +329,61 @@ fun CounterScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("归零")
                     }
+                }
+            }
+
+            if (isLandscape) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 820.dp)
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(24.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1.05f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        selectorSection()
+                        countReadoutSection()
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        tapCircleButton()
+                        bottomActionsRow()
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 520.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    selectorSection()
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        countReadoutSection()
+                        tapCircleButton()
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    bottomActionsRow()
                 }
             }
         }

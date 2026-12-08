@@ -3,10 +3,12 @@ package com.example.ui.screens.tools.efficiency
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -183,24 +185,17 @@ fun CalculatorPlusScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 560.dp)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Local Persisted Calculation Tape
+            val isLandscape = maxWidth > maxHeight && maxWidth >= 540.dp
+
+            val historyCard: @Composable (Modifier) -> Unit = { cardModifier ->
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                    modifier = cardModifier,
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 1.dp
@@ -238,7 +233,10 @@ fun CalculatorPlusScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { expression = step.result }
+                                            .clickable {
+                                                expression = step.result
+                                                justEvaluated = false
+                                            }
                                             .padding(vertical = 2.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
@@ -269,8 +267,9 @@ fun CalculatorPlusScreen(
                         }
                     }
                 }
+            }
 
-                // Current Expression & Live Preview Display
+            val displayCard: @Composable () -> Unit = {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
@@ -285,7 +284,7 @@ fun CalculatorPlusScreen(
                         Text(
                             text = expression.ifEmpty { "0" },
                             fontFamily = JetBrainsMonoFamily,
-                            fontSize = 30.sp,
+                            fontSize = if (isLandscape) 26.sp else 30.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.End,
@@ -303,8 +302,9 @@ fun CalculatorPlusScreen(
                         )
                     }
                 }
+            }
 
-                // Keypad (with √ support)
+            val keypadPanel: @Composable (Modifier) -> Unit = { padModifier ->
                 val rows = listOf(
                     listOf("C", "(", ")", "√", "÷"),
                     listOf("7", "8", "9", "%", "×"),
@@ -312,10 +312,15 @@ fun CalculatorPlusScreen(
                     listOf("1", "2", "3", "0", "+")
                 )
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = padModifier,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     rows.forEach { row ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (isLandscape) Modifier.weight(1f) else Modifier),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             row.forEach { key ->
@@ -327,6 +332,7 @@ fun CalculatorPlusScreen(
                                             "C" -> {
                                                 tapHaptic()
                                                 expression = ""
+                                                justEvaluated = false
                                             }
                                             "√" -> appendToken("√(")
                                             else -> appendToken(key)
@@ -334,7 +340,7 @@ fun CalculatorPlusScreen(
                                     },
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(52.dp)
+                                        .then(if (isLandscape) Modifier.fillMaxHeight() else Modifier.height(52.dp))
                                         .testTag("calc_key_$key"),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = when {
@@ -356,7 +362,7 @@ fun CalculatorPlusScreen(
                                     Text(
                                         text = key,
                                         fontFamily = JetBrainsMonoFamily,
-                                        fontSize = 19.sp,
+                                        fontSize = if (isLandscape) 17.sp else 19.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -365,17 +371,20 @@ fun CalculatorPlusScreen(
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (isLandscape) Modifier.weight(1f) else Modifier),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
                             onClick = {
                                 tapHaptic()
+                                justEvaluated = false
                                 if (expression.isNotEmpty()) expression = expression.dropLast(1)
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(54.dp)
+                                .then(if (isLandscape) Modifier.fillMaxHeight() else Modifier.height(54.dp))
                                 .testTag("calc_key_DEL"),
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -392,7 +401,7 @@ fun CalculatorPlusScreen(
                             onClick = { evaluateAndCommit() },
                             modifier = Modifier
                                 .weight(3f)
-                                .height(54.dp)
+                                .then(if (isLandscape) Modifier.fillMaxHeight() else Modifier.height(54.dp))
                                 .testTag("calc_key_equals"),
                             shape = RoundedCornerShape(16.dp)
                         ) {
@@ -404,6 +413,51 @@ fun CalculatorPlusScreen(
                             )
                         }
                     }
+                }
+            }
+
+            if (isLandscape) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 920.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        historyCard(
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        )
+                        displayCard()
+                    }
+                    keypadPanel(
+                        Modifier
+                            .weight(1.1f)
+                            .fillMaxHeight()
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 560.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    historyCard(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                    displayCard()
+                    keypadPanel(Modifier.fillMaxWidth())
                 }
             }
         }
