@@ -12,6 +12,7 @@ import com.example.data.local.LocalToolboxRepository
 import com.example.data.local.PomodoroRecordEntity
 import com.example.data.local.ScoreMatchEntity
 import com.example.data.local.TeleprompterScriptEntity
+import com.example.data.local.TodoItemEntity
 import com.example.data.local.ToolboxDatabase
 import com.example.model.ToolSpec
 import com.example.model.ToolboxCatalog
@@ -45,7 +46,8 @@ data class LocalDataSummary(
     val scoreMatchesCount: Int = 0,
     val dayEventsCount: Int = 0,
     val countersCount: Int = 0,
-    val pomodoroCount: Int = 0
+    val pomodoroCount: Int = 0,
+    val todosCount: Int = 0
 )
 
 class ToolboxViewModel(application: Application) : AndroidViewModel(application) {
@@ -105,6 +107,9 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
     val pomodoroRecords: StateFlow<List<PomodoroRecordEntity>> = localRepo.pomodoroRecords
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val todoItems: StateFlow<List<TodoItemEntity>> = localRepo.todoItems
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val localSummary: StateFlow<LocalDataSummary> = combine(
         calcHistory,
         decisionPresets,
@@ -112,7 +117,8 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
         scoreMatches,
         dayEvents,
         counters,
-        pomodoroRecords
+        pomodoroRecords,
+        todoItems
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         LocalDataSummary(
@@ -122,7 +128,8 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
             scoreMatchesCount = (values[3] as List<*>).size,
             dayEventsCount = (values[4] as List<*>).size,
             countersCount = (values[5] as List<*>).size,
-            pomodoroCount = (values[6] as List<*>).size
+            pomodoroCount = (values[6] as List<*>).size,
+            todosCount = (values[7] as List<*>).size
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LocalDataSummary())
 
@@ -242,6 +249,23 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearPomodoroRecords() {
         viewModelScope.launch { localRepo.clearPomodoroRecords() }
+    }
+
+    // Todos
+    fun addTodo(title: String, categoryTag: String) {
+        viewModelScope.launch { localRepo.addTodo(title, categoryTag) }
+    }
+
+    fun toggleTodo(item: TodoItemEntity) {
+        viewModelScope.launch { localRepo.toggleTodo(item) }
+    }
+
+    fun deleteTodo(id: Long) {
+        viewModelScope.launch { localRepo.deleteTodo(id) }
+    }
+
+    fun clearCompletedTodos() {
+        viewModelScope.launch { localRepo.clearCompletedTodos() }
     }
 
     // Clear all local database records

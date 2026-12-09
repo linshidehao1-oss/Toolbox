@@ -12,6 +12,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -30,6 +32,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -60,22 +63,41 @@ import com.example.navigation.ToolRoute
 import com.example.ui.screens.hub.FavoritesScreen
 import com.example.ui.screens.hub.HomeScreen
 import com.example.ui.screens.hub.ProfileScreen
+import com.example.ui.screens.tools.efficiency.BaseConverterScreen
+import com.example.ui.screens.tools.efficiency.BreathingScreen
 import com.example.ui.screens.tools.efficiency.CalculatorPlusScreen
+import com.example.ui.screens.tools.efficiency.CompassScreen
 import com.example.ui.screens.tools.efficiency.DaysCounterScreen
 import com.example.ui.screens.tools.efficiency.DecisionWheelScreen
 import com.example.ui.screens.tools.efficiency.FillLightScreen
 import com.example.ui.screens.tools.efficiency.FlipClockScreen
+import com.example.ui.screens.tools.efficiency.ImageStitchScreen
 import com.example.ui.screens.tools.efficiency.LedMarqueeScreen
+import com.example.ui.screens.tools.efficiency.LoanCalculatorScreen
+import com.example.ui.screens.tools.efficiency.MetronomeScreen
+import com.example.ui.screens.tools.efficiency.PhotoCompressScreen
 import com.example.ui.screens.tools.efficiency.PomodoroScreen
 import com.example.ui.screens.tools.efficiency.PriceCompareScreen
+import com.example.ui.screens.tools.efficiency.RulerScreen
 import com.example.ui.screens.tools.efficiency.ScoreboardScreen
+import com.example.ui.screens.tools.efficiency.SoundMeterScreen
+import com.example.ui.screens.tools.efficiency.SpiritLevelScreen
+import com.example.ui.screens.tools.efficiency.SplitBillScreen
+import com.example.ui.screens.tools.efficiency.StopwatchTimerScreen
 import com.example.ui.screens.tools.efficiency.TeleprompterScreen
 import com.example.ui.screens.tools.efficiency.TextCardScreen
+import com.example.ui.screens.tools.efficiency.TextToolsScreen
+import com.example.ui.screens.tools.efficiency.TodoListScreen
 import com.example.ui.screens.tools.efficiency.UnitConverterScreen
+import com.example.ui.screens.tools.quick.ColorPickerScreen
 import com.example.ui.screens.tools.quick.CounterScreen
 import com.example.ui.screens.tools.quick.DateCalculatorScreen
+import com.example.ui.screens.tools.quick.MorseSosScreen
+import com.example.ui.screens.tools.quick.PasswordGeneratorScreen
 import com.example.ui.screens.tools.quick.QrGeneratorScreen
+import com.example.ui.screens.tools.quick.ReactionTimerScreen
 import com.example.ui.screens.tools.quick.RmbUppercaseScreen
+import com.example.ui.screens.tools.quick.ScreenTesterScreen
 import com.example.ui.screens.tools.quick.TimeCalculatorScreen
 import com.example.ui.theme.ToolboxTheme
 import com.example.viewmodel.ToolboxViewModel
@@ -118,6 +140,7 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
     val dayEvents by viewModel.dayEvents.collectAsStateWithLifecycle()
     val counters by viewModel.counters.collectAsStateWithLifecycle()
     val pomodoroRecords by viewModel.pomodoroRecords.collectAsStateWithLifecycle()
+    val todoItems by viewModel.todoItems.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -189,6 +212,7 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = if (isTopLevel) ScaffoldDefaults.contentWindowInsets else WindowInsets(0, 0, 0, 0),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 if (isTopLevel && !useNavRail) {
@@ -234,6 +258,7 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
             ) {
                 if (isTopLevel && useNavRail) {
                     NavigationRail(
@@ -427,6 +452,95 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                                 onBack = onBack,
                                 onToggleFavorite = onFav
                             )
+                            ToolId.SPIRIT_LEVEL -> SpiritLevelScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.COMPASS -> CompassScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.SOUND_METER -> SoundMeterScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.RULER -> RulerScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.LOAN_CALC -> LoanCalculatorScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.SPLIT_BILL -> SplitBillScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.METRONOME -> MetronomeScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.PHOTO_COMPRESS -> PhotoCompressScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.BREATHING -> BreathingScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.TODO_LIST -> TodoListScreen(
+                                todos = todoItems,
+                                onAddTodo = viewModel::addTodo,
+                                onToggleTodo = viewModel::toggleTodo,
+                                onDeleteTodo = viewModel::deleteTodo,
+                                onClearCompleted = viewModel::clearCompletedTodos,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.BASE_CONVERTER -> BaseConverterScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.STOPWATCH_TIMER -> StopwatchTimerScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.IMAGE_STITCH -> ImageStitchScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.TEXT_TOOLS -> TextToolsScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
                             ToolId.COUNTER -> CounterScreen(
                                 counters = counters,
                                 onAddCounter = viewModel::addCounter,
@@ -456,6 +570,36 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                                 onToggleFavorite = onFav
                             )
                             ToolId.DATE_CALC -> DateCalculatorScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.PASSWORD_GEN -> PasswordGeneratorScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.COLOR_PICKER -> ColorPickerScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.SCREEN_TESTER -> ScreenTesterScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.MORSE_SOS -> MorseSosScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.REACTION_TIMER -> ReactionTimerScreen(
                                 isFavorite = isFav,
                                 hapticEnabled = uiState.hapticEnabled,
                                 onBack = onBack,

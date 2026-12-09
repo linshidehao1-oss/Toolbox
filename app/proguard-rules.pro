@@ -1,5 +1,5 @@
-# Keep Kotlin Serialization routes and serializers for R8 release builds
--keepattributes *Annotation*, InnerClasses
+# Keep Kotlin Serialization routes, payloads, and serializers for R8 release builds
+-keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
 -dontnote kotlinx.serialization.AnnotationsKt
 
 -keepclassmembers class kotlinx.serialization.json.** {
@@ -12,8 +12,35 @@
 -keepclassmembers class com.example.navigation.** {
     *** Companion;
 }
+-keepclassmembers class com.example.data.model.** {
+    *** Companion;
+}
+-keep,includedescriptorclasses class com.example.data.model.**$$serializer { *; }
 
-# Keep Room Database and Entities
--keep class * extends androidx.room.RoomDatabase
--keep @androidx.room.Entity class *
+# Keep Room Database, DAOs, and Entities
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface * { *; }
 -dontwarn androidx.room.paging.**
+
+# Keep AndroidX ViewModel / SavedState constructors used by viewModel(factory = ...)
+-keepclassmembers class * extends androidx.lifecycle.ViewModel {
+    <init>(...);
+}
+-keepclassmembers class * extends androidx.lifecycle.AndroidViewModel {
+    <init>(...);
+}
+
+# Keep Kotlin Coroutines internal fields and suppress optional debug/JVM warnings
+-keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
+-keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
+-keepclassmembers class kotlinx.coroutines.** {
+    volatile <fields>;
+}
+-dontwarn kotlinx.coroutines.debug.**
+-dontwarn sun.misc.Unsafe
+
+# ZXing QR generator
+-keep class com.google.zxing.** { *; }
+-dontwarn com.google.zxing.**
+

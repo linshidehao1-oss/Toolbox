@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.model.ToolboxCatalog
 import com.example.ui.theme.ThemeMode
 import com.example.viewmodel.LocalDataSummary
@@ -71,9 +72,9 @@ fun ProfileScreen(
             title = { Text("隐私政策与数据安全声明") },
             text = {
                 Text(
-                    text = "1. 纯本地离线运行：本应用不申请网络权限，不会收集、上传或共享任何个人身份信息、使用记录或输入内容。\n\n" +
-                        "2. 本地存储说明：计算历史、自定义转盘、提词器台本、重要日子、计数器与偏好设置均使用 Android Room SQLite 与 DataStore 安全保存在本机私有沙盒目录中。\n\n" +
-                        "3. 零冗余权限：保存二维码与文字卡片采用系统标准 MediaStore 与 FileProvider 机制，不申请读写外置存储等敏感权限。",
+                    text = "1. 纯本地离线运行：本应用不申请网络权限（INTERNET），不集成广告或第三方追踪 SDK，不会收集、上传或共享任何个人身份信息与使用记录。\n\n" +
+                        "2. 本地存储说明：计算历史、自定义转盘、提词台本、重要日子、计数器、待办事项与偏好设置均通过 Room SQLite 与 DataStore 仅保存在本机私有沙盒目录中。\n\n" +
+                        "3. 最小化权限原则：保存与压缩图片采用系统照片选择器及 MediaStore / FileProvider，无需存储权限；仅在使用「分贝仪」工具时按需请求麦克风权限（RECORD_AUDIO），音频采样仅在内存中实时换算分贝值，绝不录音、不保存文件、不上传数据。",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -88,7 +89,7 @@ fun ProfileScreen(
             onDismissRequest = { showResetConfirm = false },
             title = { Text("清空本地工具数据？") },
             text = {
-                Text("将清除本地保存的计算记录、自定义转盘、提词台本、比赛局分、倒数日与专注统计，并恢复初始默认示例数据。此操作不可撤销。")
+                Text("将清除本地保存的计算记录、自定义转盘、提词台本、比赛局分、倒数日、计数器、待办事项与专注统计，并恢复初始默认示例数据。此操作不可撤销。")
             },
             confirmButton = {
                 TextButton(
@@ -146,7 +147,7 @@ fun ProfileScreen(
                     ) {
                         Column {
                             Text(
-                                text = "轻巧工具箱 v1.0",
+                                text = "轻巧工具箱 v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
@@ -343,7 +344,7 @@ fun ProfileScreen(
                             text = "计算记录 ${localSummary.calcHistoryCount} 条 · 决定转盘 ${localSummary.decisionPresetsCount} 套 · " +
                                 "提词台本 ${localSummary.scriptsCount} 篇 · 重要日子 ${localSummary.dayEventsCount} 项 · " +
                                 "计数器 ${localSummary.countersCount} 个 · 比赛记录 ${localSummary.scoreMatchesCount} 场 · " +
-                                "专注记录 ${localSummary.pomodoroCount} 次",
+                                "专注记录 ${localSummary.pomodoroCount} 次 · 待办事项 ${localSummary.todosCount} 条",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -381,7 +382,7 @@ fun ProfileScreen(
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "零权限、纯本地运行、无广告追踪（点击查看详情）",
+                                text = "纯本地离线 · 无网络权限 · 无广告追踪（点击查看详情）",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

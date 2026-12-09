@@ -83,7 +83,10 @@ fun HomeScreen(
         ) {
             val efficiencyColumns = if (maxWidth >= 700.dp) 3 else 2
             val quickColumns = if (maxWidth >= 320.dp) 5 else 3
-            val fitSingleScreen = query.isEmpty() && maxHeight >= 540.dp && maxWidth < 700.dp
+            val fitSingleScreen = query.isEmpty() &&
+                ToolboxCatalog.allTools.size <= 17 &&
+                maxHeight >= 540.dp &&
+                maxWidth < 700.dp
 
             val headerBar: @Composable () -> Unit = {
                 Row(

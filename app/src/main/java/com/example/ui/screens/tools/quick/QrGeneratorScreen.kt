@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import com.example.ui.components.ToolTopAppBar
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.BrandIndigo
@@ -72,7 +73,9 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -106,10 +109,17 @@ fun QrGeneratorScreen(
     val createDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("image/png")
     ) { uri ->
-        if (uri != null && bitMatrix != null) {
-            val bmp = renderQrBitmap(bitMatrix, qrColor)
-            val ok = ImageExportHelper.writeBitmapToUri(context, uri, bmp)
+        val matrix = bitMatrix ?: return@rememberLauncherForActivityResult
+        if (uri != null) {
             scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    val bmp = renderQrBitmap(matrix, qrColor)
+                    try {
+                        ImageExportHelper.writeBitmapToUri(context, uri, bmp)
+                    } finally {
+                        bmp.recycle()
+                    }
+                }
                 snackbarHostState.showSnackbar(if (ok) "二维码图片已保存" else "保存失败")
             }
         }
@@ -171,16 +181,24 @@ fun QrGeneratorScreen(
             ) {
                 FilledTonalButton(
                     onClick = {
-                        val bmp = renderQrBitmap(bitMatrix, qrColor)
-                        val savedUri = ImageExportHelper.saveBitmapToGalleryOrUri(
-                            context,
-                            bmp,
-                            "qr_code_${System.currentTimeMillis()}"
-                        )
-                        if (savedUri != null) {
-                            scope.launch { snackbarHostState.showSnackbar("已保存高清二维码到相册 Pictures/LightToolbox") }
-                        } else {
-                            createDocumentLauncher.launch("qr_code_${System.currentTimeMillis()}.png")
+                        scope.launch {
+                            val savedUri = withContext(Dispatchers.IO) {
+                                val bmp = renderQrBitmap(bitMatrix, qrColor)
+                                try {
+                                    ImageExportHelper.saveBitmapToGalleryOrUri(
+                                        context,
+                                        bmp,
+                                        "qr_code_${System.currentTimeMillis()}"
+                                    )
+                                } finally {
+                                    bmp.recycle()
+                                }
+                            }
+                            if (savedUri != null) {
+                                snackbarHostState.showSnackbar("已保存高清二维码到相册 Pictures/LightToolbox")
+                            } else {
+                                createDocumentLauncher.launch("qr_code_${System.currentTimeMillis()}.png")
+                            }
                         }
                     },
                     modifier = Modifier
@@ -196,13 +214,24 @@ fun QrGeneratorScreen(
 
                 Button(
                     onClick = {
-                        val bmp = renderQrBitmap(bitMatrix, qrColor)
-                        ImageExportHelper.shareBitmap(
-                            context,
-                            bmp,
-                            "qr_share",
-                            "分享二维码"
-                        )
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                val bmp = renderQrBitmap(bitMatrix, qrColor)
+                                try {
+                                    ImageExportHelper.shareBitmap(
+                                        context,
+                                        bmp,
+                                        "qr_share",
+                                        "分享二维码"
+                                    )
+                                } finally {
+                                    bmp.recycle()
+                                }
+                            }
+                            if (!ok) {
+                                snackbarHostState.showSnackbar("分享失败，未能启动系统分享")
+                            }
+                        }
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -420,7 +449,7 @@ fun encodeQrMatrix(
 
 private fun renderQrBitmap(matrix: BitMatrix, qrColor: Color): Bitmap {
     val sizePx = 1024
-    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(sizePx, sizePx)
     val canvas = AndroidCanvas(bitmap)
     canvas.drawColor(android.graphics.Color.WHITE)
 

@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.withSave
 import com.example.data.local.DecisionPresetEntity
 import com.example.ui.components.ToolTopAppBar
 import com.example.ui.theme.AccentAmber
@@ -199,6 +200,14 @@ fun DecisionWheelScreen(
 
     @Composable
     fun WheelCanvasBox(modifier: Modifier = Modifier) {
+        val sliceLabelPaint = remember {
+            android.graphics.Paint().apply {
+                color = android.graphics.Color.WHITE
+                textAlign = android.graphics.Paint.Align.CENTER
+                isAntiAlias = true
+                isFakeBoldText = true
+            }
+        }
         Box(
             modifier = modifier,
             contentAlignment = Alignment.Center
@@ -209,6 +218,7 @@ fun DecisionWheelScreen(
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val count = options.size.coerceAtLeast(1)
                 val sweep = 360f / count
+                sliceLabelPaint.textSize = (radius * 0.13f).coerceIn(24f, 40f)
 
                 drawCircle(color = Color.White, radius = radius, center = center)
 
@@ -230,20 +240,11 @@ fun DecisionWheelScreen(
                         val tx = center.x + (textRadius * cos(midAngleRad)).toFloat()
                         val ty = center.y + (textRadius * sin(midAngleRad)).toFloat()
 
-                        drawContext.canvas.nativeCanvas.apply {
-                            save()
+                        drawContext.canvas.nativeCanvas.withSave {
                             translate(tx, ty)
                             rotate((startAngle + sweep / 2f + 90f))
-                            val paint = android.graphics.Paint().apply {
-                                color = android.graphics.Color.WHITE
-                                textSize = (radius * 0.13f).coerceIn(24f, 40f)
-                                textAlign = android.graphics.Paint.Align.CENTER
-                                isAntiAlias = true
-                                isFakeBoldText = true
-                            }
                             val clipped = if (label.length > 6) label.take(5) + "…" else label
-                            drawText(clipped, 0f, paint.textSize / 3f, paint)
-                            restore()
+                            drawText(clipped, 0f, sliceLabelPaint.textSize / 3f, sliceLabelPaint)
                         }
                     }
                 }

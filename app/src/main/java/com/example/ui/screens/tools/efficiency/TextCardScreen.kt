@@ -66,9 +66,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withTranslation
 import com.example.ui.components.ToolTopAppBar
 import com.example.util.ImageExportHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -117,9 +121,15 @@ fun TextCardScreen(
         contract = ActivityResultContracts.CreateDocument("image/png")
     ) { uri ->
         if (uri != null) {
-            val bmp = renderTextCardBitmap(quoteText, authorText, todayLabel, showDateStamp, centerAlign, fontSizeSp, style)
-            val ok = ImageExportHelper.writeBitmapToUri(context, uri, bmp)
             scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    val bmp = renderTextCardBitmap(quoteText, authorText, todayLabel, showDateStamp, centerAlign, fontSizeSp, style)
+                    try {
+                        ImageExportHelper.writeBitmapToUri(context, uri, bmp)
+                    } finally {
+                        bmp.recycle()
+                    }
+                }
                 snackbarHostState.showSnackbar(if (ok) "文字卡片已保存" else "保存失败")
             }
         }
@@ -288,16 +298,24 @@ fun TextCardScreen(
         ) {
             FilledTonalButton(
                 onClick = {
-                    val bmp = renderTextCardBitmap(quoteText, authorText, todayLabel, showDateStamp, centerAlign, fontSizeSp, style)
-                    val savedUri = ImageExportHelper.saveBitmapToGalleryOrUri(
-                        context,
-                        bmp,
-                        "text_card_${System.currentTimeMillis()}"
-                    )
-                    if (savedUri != null) {
-                        scope.launch { snackbarHostState.showSnackbar("已保存图片到相册 Pictures/LightToolbox") }
-                    } else {
-                        createDocumentLauncher.launch("text_card_${System.currentTimeMillis()}.png")
+                    scope.launch {
+                        val savedUri = withContext(Dispatchers.IO) {
+                            val bmp = renderTextCardBitmap(quoteText, authorText, todayLabel, showDateStamp, centerAlign, fontSizeSp, style)
+                            try {
+                                ImageExportHelper.saveBitmapToGalleryOrUri(
+                                    context,
+                                    bmp,
+                                    "text_card_${System.currentTimeMillis()}"
+                                )
+                            } finally {
+                                bmp.recycle()
+                            }
+                        }
+                        if (savedUri != null) {
+                            snackbarHostState.showSnackbar("已保存图片到相册 Pictures/LightToolbox")
+                        } else {
+                            createDocumentLauncher.launch("text_card_${System.currentTimeMillis()}.png")
+                        }
                     }
                 },
                 modifier = Modifier
@@ -313,13 +331,24 @@ fun TextCardScreen(
 
             Button(
                 onClick = {
-                    val bmp = renderTextCardBitmap(quoteText, authorText, todayLabel, showDateStamp, centerAlign, fontSizeSp, style)
-                    ImageExportHelper.shareBitmap(
-                        context,
-                        bmp,
-                        "text_card_share",
-                        "分享文字卡片"
-                    )
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            val bmp = renderTextCardBitmap(quoteText, authorText, todayLabel, showDateStamp, centerAlign, fontSizeSp, style)
+                            try {
+                                ImageExportHelper.shareBitmap(
+                                    context,
+                                    bmp,
+                                    "text_card_share",
+                                    "分享文字卡片"
+                                )
+                            } finally {
+                                bmp.recycle()
+                            }
+                        }
+                        if (!ok) {
+                            snackbarHostState.showSnackbar("分享失败，未能启动系统分享")
+                        }
+                    }
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -437,7 +466,7 @@ private fun renderTextCardBitmap(
     val cardHeight = 160f + staticLayout.height + 160f
     val height = (cardHeight + 2 * paddingOuter).toInt().coerceAtLeast(1080)
 
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(width, height)
     val canvas = Canvas(bitmap)
     canvas.drawColor(style.bgColor.toArgb())
 
@@ -455,10 +484,9 @@ private fun renderTextCardBitmap(
         accentPaint
     )
 
-    canvas.save()
-    canvas.translate(paddingOuter + paddingInner, topCard + 136f)
-    staticLayout.draw(canvas)
-    canvas.restore()
+    canvas.withTranslation(paddingOuter + paddingInner, topCard + 136f) {
+        staticLayout.draw(this)
+    }
 
     val footerY = topCard + cardHeight - 72f
     if (author.isNotBlank()) {

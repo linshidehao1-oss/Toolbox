@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -50,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +66,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.DayEventEntity
@@ -91,13 +97,16 @@ fun DaysCounterScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    val todayUtcMillis = remember {
+    fun computeTodayUtcMillis(): Long {
         val local = Calendar.getInstance()
-        Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
             clear()
             set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))
         }.timeInMillis
     }
+
+    var todayUtcMillis by remember { mutableLongStateOf(computeTodayUtcMillis()) }
+    var currentHour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
 
     val dateFormatter = remember {
         SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).apply {
@@ -115,24 +124,41 @@ fun DaysCounterScreen(
 
     val categories = remember { listOf("纪念日", "生日", "节日", "考试", "工作") }
     var soundEnabled by rememberSaveable { mutableStateOf(true) }
+    var quietNightEnabled by rememberSaveable { mutableStateOf(true) }
     var autoPlayedForToday by rememberSaveable { mutableStateOf(false) }
 
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val playingResId by SoundAlertHelper.playingResId.collectAsStateWithLifecycle()
     val isDayAlertPlaying = playingResId == R.raw.day_alert
 
     val todayEvents = remember(events, todayUtcMillis) {
         events.filter { TimeUnit.MILLISECONDS.toDays(it.targetUtcMillis - todayUtcMillis) == 0L }
     }
+    val isInQuietNightHours = quietNightEnabled && (currentHour >= 22 || currentHour < 8)
 
-    DisposableEffect(Unit) {
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val updatedToday = computeTodayUtcMillis()
+                if (updatedToday != todayUtcMillis) {
+                    todayUtcMillis = updatedToday
+                    autoPlayedForToday = false
+                }
+                currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            } else if (event == Lifecycle.Event.ON_STOP) {
+                SoundAlertHelper.stop()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             SoundAlertHelper.stop()
         }
     }
 
-    LaunchedEffect(todayEvents.size, soundEnabled) {
-        if (todayEvents.isNotEmpty() && soundEnabled && !autoPlayedForToday) {
+    LaunchedEffect(todayEvents.size, soundEnabled, isInQuietNightHours) {
+        if (todayEvents.isNotEmpty() && soundEnabled && !isInQuietNightHours && !autoPlayedForToday) {
             autoPlayedForToday = true
             SoundAlertHelper.play(context, R.raw.day_alert)
         }
@@ -179,7 +205,10 @@ fun DaysCounterScreen(
             onDismissRequest = { showEditorDialog = false },
             title = { Text(if (editingEvent == null) "添加重要日子" else "编辑日子") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
                         value = titleInput,
                         onValueChange = { titleInput = it },
@@ -316,38 +345,54 @@ fun DaysCounterScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (isDayAlertPlaying || todayEvents.isNotEmpty()) {
+                    if (isDayAlertPlaying || todayEvents.isNotEmpty() || soundEnabled) {
                         item {
-                            Box(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.Center
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                if (isDayAlertPlaying || todayEvents.isNotEmpty()) {
+                                    FilterChip(
+                                        selected = isDayAlertPlaying,
+                                        onClick = {
+                                            if (isDayAlertPlaying) {
+                                                SoundAlertHelper.stop()
+                                            } else {
+                                                SoundAlertHelper.play(context, R.raw.day_alert)
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = if (isDayAlertPlaying) Icons.Rounded.NotificationsActive else Icons.Rounded.MusicNote,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                when {
+                                                    isDayAlertPlaying -> "提醒音播放中 · 点击停止"
+                                                    todayEvents.isNotEmpty() && isInQuietNightHours ->
+                                                        "今天是「${todayEvents.first().title}」· 夜间静音保护中"
+                                                    todayEvents.isNotEmpty() ->
+                                                        "今天是「${todayEvents.first().title}」· 点此播放"
+                                                    else -> "点击试听提醒音"
+                                                }
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("days_stop_sound_chip")
+                                    )
+                                }
                                 FilterChip(
-                                    selected = isDayAlertPlaying,
-                                    onClick = {
-                                        if (isDayAlertPlaying) {
-                                            SoundAlertHelper.stop()
-                                        } else {
-                                            SoundAlertHelper.play(context, R.raw.day_alert)
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = if (isDayAlertPlaying) Icons.Rounded.NotificationsActive else Icons.Rounded.MusicNote,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
+                                    selected = quietNightEnabled,
+                                    onClick = { quietNightEnabled = !quietNightEnabled },
                                     label = {
                                         Text(
-                                            when {
-                                                isDayAlertPlaying -> "提醒音播放中 · 点击停止"
-                                                todayEvents.isNotEmpty() -> "今天是「${todayEvents.first().title}」· 点击播放祝贺铃声"
-                                                else -> "点击试听提醒音"
-                                            }
+                                            if (quietNightEnabled) "夜间免打扰 22:00-08:00" else "全时段可自动响铃"
                                         )
                                     },
-                                    modifier = Modifier.testTag("days_stop_sound_chip")
+                                    modifier = Modifier.testTag("days_quiet_hours_chip")
                                 )
                             }
                         }

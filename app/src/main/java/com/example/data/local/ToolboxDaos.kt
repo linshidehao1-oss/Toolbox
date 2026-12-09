@@ -138,3 +138,30 @@ interface PomodoroRecordDao {
     @Query("DELETE FROM pomodoro_records")
     suspend fun clearAll()
 }
+
+@Dao
+interface TodoItemDao {
+    @Query("SELECT * FROM todo_items ORDER BY isDone ASC, createdAt DESC")
+    fun observeAll(): Flow<List<TodoItemEntity>>
+
+    @Query("SELECT COUNT(*) FROM todo_items")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: TodoItemEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<TodoItemEntity>)
+
+    @Update
+    suspend fun update(item: TodoItemEntity)
+
+    @Query("DELETE FROM todo_items WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM todo_items WHERE isDone = 1")
+    suspend fun clearCompleted()
+
+    @Query("DELETE FROM todo_items")
+    suspend fun clearAll()
+}

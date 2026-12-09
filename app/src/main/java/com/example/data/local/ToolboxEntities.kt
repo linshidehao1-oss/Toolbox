@@ -64,3 +64,12 @@ data class PomodoroRecordEntity(
     val minutes: Int,
     val completedAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "todo_items")
+data class TodoItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val categoryTag: String = "今日",
+    val isDone: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)

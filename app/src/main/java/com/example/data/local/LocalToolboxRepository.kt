@@ -14,6 +14,7 @@ class LocalToolboxRepository(private val db: ToolboxDatabase) {
     private val dayDao = db.dayEventDao()
     private val counterDao = db.counterItemDao()
     private val pomodoroDao = db.pomodoroRecordDao()
+    private val todoDao = db.todoItemDao()
 
     val calcHistory: Flow<List<CalcHistoryEntity>> = calcDao.observeAll()
     val decisionPresets: Flow<List<DecisionPresetEntity>> = decisionDao.observeAll()
@@ -22,6 +23,7 @@ class LocalToolboxRepository(private val db: ToolboxDatabase) {
     val dayEvents: Flow<List<DayEventEntity>> = dayDao.observeAll()
     val counters: Flow<List<CounterItemEntity>> = counterDao.observeAll()
     val pomodoroRecords: Flow<List<PomodoroRecordEntity>> = pomodoroDao.observeAll()
+    val todoItems: Flow<List<TodoItemEntity>> = todoDao.observeAll()
 
     suspend fun ensureSeeded() {
         if (decisionDao.count() == 0) {
@@ -222,6 +224,19 @@ class LocalToolboxRepository(private val db: ToolboxDatabase) {
 
     suspend fun clearPomodoroRecords() = pomodoroDao.clearAll()
 
+    // Todos
+    suspend fun addTodo(title: String, categoryTag: String) {
+        todoDao.insert(TodoItemEntity(title = title, categoryTag = categoryTag, isDone = false))
+    }
+
+    suspend fun toggleTodo(item: TodoItemEntity) {
+        todoDao.update(item.copy(isDone = !item.isDone))
+    }
+
+    suspend fun deleteTodo(id: Long) = todoDao.deleteById(id)
+
+    suspend fun clearCompletedTodos() = todoDao.clearCompleted()
+
     // Clear all local user records & re-seed starter items
     suspend fun resetAllLocalData() {
         calcDao.clearAll()
@@ -231,6 +246,7 @@ class LocalToolboxRepository(private val db: ToolboxDatabase) {
         dayDao.clearAll()
         counterDao.clearAll()
         pomodoroDao.clearAll()
+        todoDao.clearAll()
         ensureSeeded()
     }
 }

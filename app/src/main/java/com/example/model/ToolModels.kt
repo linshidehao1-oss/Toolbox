@@ -2,22 +2,41 @@ package com.example.model
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AvTimer
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.CurrencyYen
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.ExposurePlus1
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Highlight
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Password
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Scoreboard
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewCarousel
+import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.ui.theme.AccentAmber
@@ -59,11 +78,30 @@ enum class ToolId(val key: String) {
     PRICE_COMPARE("price_compare"),
     POMODORO("pomodoro"),
     LED_MARQUEE("led_marquee"),
+    SPIRIT_LEVEL("spirit_level"),
+    COMPASS("compass"),
+    SOUND_METER("sound_meter"),
+    RULER("ruler"),
+    LOAN_CALC("loan_calc"),
+    SPLIT_BILL("split_bill"),
+    METRONOME("metronome"),
+    PHOTO_COMPRESS("photo_compress"),
+    BREATHING("breathing"),
+    TODO_LIST("todo_list"),
+    BASE_CONVERTER("base_converter"),
+    STOPWATCH_TIMER("stopwatch_timer"),
+    IMAGE_STITCH("image_stitch"),
+    TEXT_TOOLS("text_tools"),
     COUNTER("counter"),
     QR_GENERATOR("qr_generator"),
     RMB_UPPERCASE("rmb_uppercase"),
     TIME_CALC("time_calc"),
-    DATE_CALC("date_calc");
+    DATE_CALC("date_calc"),
+    PASSWORD_GEN("password_gen"),
+    COLOR_PICKER("color_picker"),
+    SCREEN_TESTER("screen_tester"),
+    MORSE_SOS("morse_sos"),
+    REACTION_TIMER("reaction_timer");
 
     companion object {
         fun fromKey(key: String): ToolId? = entries.find { it.key == key }
@@ -82,7 +120,7 @@ data class ToolSpec(
 
 object ToolboxCatalog {
     val allTools: List<ToolSpec> = listOf(
-        // 效率 · efficiency (12 tools -> balanced 6x2 grid)
+        // 效率 · efficiency
         ToolSpec(
             id = ToolId.DECISION_WHEEL,
             title = "帮我做决定",
@@ -191,8 +229,134 @@ object ToolboxCatalog {
             tintColor = AccentSky,
             badgeBgColor = AccentSkySoft
         ),
+        ToolSpec(
+            id = ToolId.SPIRIT_LEVEL,
+            title = "水平仪",
+            subtitle = "双轴气泡倾角校准",
+            category = ToolCategory.EFFICIENCY,
+            icon = Icons.Rounded.Tune,
+            tintColor = AccentEmerald,
+            badgeBgColor = AccentEmeraldSoft
+        ),
+        ToolSpec(
+            id = ToolId.COMPASS,
+            title = "指南针",
+            subtitle = "实时方位罗盘度数",
+            category = ToolCategory.EFFICIENCY,
+            icon = Icons.Rounded.Explore,
+            tintColor = AccentCoral,
+            badgeBgColor = AccentCoralSoft
+        ),
+        ToolSpec(
+            id = ToolId.SOUND_METER,
+            title = "分贝仪",
+            subtitle = "环境噪音实时监测",
+            category = ToolCategory.EFFICIENCY,
+            icon = Icons.Rounded.GraphicEq,
+            tintColor = BrandIndigo,
+            badgeBgColor = BrandIndigoContainer
+        ),
+        ToolSpec(
+            id = ToolId.RULER,
+            title = "屏幕尺",
+            subtitle = "实体直尺与量角器",
+            category = ToolCategory.EFFICIENCY,
+            icon = Icons.Rounded.Straighten,
+            tintColor = AccentAmber,
+            badgeBgColor = AccentAmberSoft
+        ),
+        ToolSpec(
+            id = ToolId.LOAN_CALC,
+            title = "房贷计算",
+            subtitle = "等额本息与本金月供",
+            category = ToolCategory.EFFICIENCY,
+            icon = Icons.Rounded.AccountBalance,
+            tintColor = AccentSlate,
+            badgeBgColor = AccentSlateSoft
+        ),
+        ToolSpec(
+            id = ToolId.SPLIT_BILL,
+            title = "AA 分账",
+            subtitle = "聚餐垫付最少转账算",
+            category = ToolCategory.EFFICIENCY,
+            icon = Icons.Rounded.ReceiptLong,
+            tintColor = AccentOrange,
+            badgeBgColor = AccentOrangeSoft
+        ),
+        ToolSpec(
+            id = ToolId.METRONOME,
+            title = "节拍器",
+            subtitle = "BPM测速与强弱拍音",
+            category = ToolCategory.EFFICIENCY,
+            icon = Icons.Rounded.MusicNote,
+            tintColor = AccentViolet,
+            badgeBgColor = AccentVioletSoft
+        ),
+        ToolSpec(
+            id = ToolId.PHOTO_COMPRESS,
+            title = "图片压缩",
+            subtitle = "体积压缩与清除EXIF",
+            category = ToolCategory.EFFICIENCY,
+            icon = Icons.Rounded.PhotoSizeSelectLarge,
+            tintColor = AccentCyan,
+            badgeBgColor = AccentCyanSoft
+        ),
+        ToolSpec(
+            id = ToolId.BREATHING,
+            title = "正念呼吸",
+            subtitle = "4-7-8助眠与盒式放松",
+            category = ToolCategory.EFFICIENCY,
+            icon = Icons.Rounded.SelfImprovement,
+            tintColor = AccentEmerald,
+            badgeBgColor = AccentEmeraldSoft
+        ),
+        ToolSpec(
+            id = ToolId.TODO_LIST,
+            title = "待办清单",
+            subtitle = "本地任务打卡与分类",
+            category = ToolCategory.EFFICIENCY,
+            icon = Icons.Rounded.Checklist,
+            tintColor = BrandIndigo,
+            badgeBgColor = BrandIndigoContainer
+        ),
+        ToolSpec(
+            id = ToolId.BASE_CONVERTER,
+            title = "进制计算",
+            subtitle = "二八十六进制与位算",
+            category = ToolCategory.EFFICIENCY,
+            icon = Icons.Rounded.Code,
+            tintColor = AccentSlate,
+            badgeBgColor = AccentSlateSoft
+        ),
+        ToolSpec(
+            id = ToolId.STOPWATCH_TIMER,
+            title = "秒表计时",
+            subtitle = "计圈秒表与多路倒计时",
+            category = ToolCategory.EFFICIENCY,
+            icon = Icons.Rounded.AvTimer,
+            tintColor = AccentCoral,
+            badgeBgColor = AccentCoralSoft
+        ),
+        ToolSpec(
+            id = ToolId.IMAGE_STITCH,
+            title = "长图拼接",
+            subtitle = "多图纵向横向无缝拼图",
+            category = ToolCategory.EFFICIENCY,
+            icon = Icons.Rounded.ViewStream,
+            tintColor = AccentSky,
+            badgeBgColor = AccentSkySoft
+        ),
+        ToolSpec(
+            id = ToolId.TEXT_TOOLS,
+            title = "文本助手",
+            subtitle = "字数统计与排版清理",
+            category = ToolCategory.EFFICIENCY,
+            icon = Icons.Rounded.TextFields,
+            tintColor = AccentViolet,
+            badgeBgColor = AccentVioletSoft
+        ),
 
-        // 小工具 · tools (5 quick tools)
+        // 小工具 · tools (10 quick tools -> 5x2 grid)
         ToolSpec(
             id = ToolId.COUNTER,
             title = "计数器",
@@ -237,6 +401,51 @@ object ToolboxCatalog {
             icon = Icons.Rounded.DateRange,
             tintColor = AccentSky,
             badgeBgColor = AccentSkySoft
+        ),
+        ToolSpec(
+            id = ToolId.PASSWORD_GEN,
+            title = "随机密码",
+            subtitle = "安全随机密码生成",
+            category = ToolCategory.QUICK_TOOLS,
+            icon = Icons.Rounded.Password,
+            tintColor = BrandIndigo,
+            badgeBgColor = BrandIndigoContainer
+        ),
+        ToolSpec(
+            id = ToolId.COLOR_PICKER,
+            title = "取色板",
+            subtitle = "RGB调色与对比度",
+            category = ToolCategory.QUICK_TOOLS,
+            icon = Icons.Rounded.Palette,
+            tintColor = AccentRose,
+            badgeBgColor = AccentRoseSoft
+        ),
+        ToolSpec(
+            id = ToolId.SCREEN_TESTER,
+            title = "屏幕检测",
+            subtitle = "坏点灰阶与触控测",
+            category = ToolCategory.QUICK_TOOLS,
+            icon = Icons.Rounded.PhoneAndroid,
+            tintColor = AccentCyan,
+            badgeBgColor = AccentCyanSoft
+        ),
+        ToolSpec(
+            id = ToolId.MORSE_SOS,
+            title = "摩斯手电",
+            subtitle = "电码互转与SOS闪光",
+            category = ToolCategory.QUICK_TOOLS,
+            icon = Icons.Rounded.Highlight,
+            tintColor = AccentOrange,
+            badgeBgColor = AccentOrangeSoft
+        ),
+        ToolSpec(
+            id = ToolId.REACTION_TIMER,
+            title = "反应测试",
+            subtitle = "毫秒级神经反应力",
+            category = ToolCategory.QUICK_TOOLS,
+            icon = Icons.Rounded.Bolt,
+            tintColor = AccentEmerald,
+            badgeBgColor = AccentEmeraldSoft
         )
     )
 

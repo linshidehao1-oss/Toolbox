@@ -1,5 +1,6 @@
 package com.example.ui.screens.tools.efficiency
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,18 +96,22 @@ fun ScoreboardScreen(
     val scope = rememberCoroutineScope()
 
     DisposableEffect(timerRunning, view) {
+        val prev = view.keepScreenOn
         if (timerRunning) {
             view.keepScreenOn = true
         }
         onDispose {
-            view.keepScreenOn = false
+            view.keepScreenOn = prev
         }
     }
 
     LaunchedEffect(timerRunning) {
+        if (!timerRunning) return@LaunchedEffect
+        val baseSeconds = elapsedSeconds
+        val startElapsedMs = SystemClock.elapsedRealtime()
         while (timerRunning) {
-            delay(1000L)
-            elapsedSeconds += 1
+            elapsedSeconds = baseSeconds + ((SystemClock.elapsedRealtime() - startElapsedMs) / 1000L).toInt()
+            delay(250L)
         }
     }
 

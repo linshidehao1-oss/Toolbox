@@ -1,5 +1,6 @@
 package com.example.ui.screens.tools.efficiency
 
+import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -91,6 +93,7 @@ fun PomodoroScreen(
     var mode by rememberSaveable { mutableStateOf(FocusMode.FOCUS) }
     var customFocusMin by rememberSaveable { mutableIntStateOf(25) }
     var remainingSeconds by rememberSaveable { mutableIntStateOf(25 * 60) }
+    var endElapsedMs by rememberSaveable { mutableLongStateOf(0L) }
     var isRunning by rememberSaveable { mutableStateOf(false) }
     var soundEnabled by rememberSaveable { mutableStateOf(true) }
 
@@ -133,11 +136,18 @@ fun PomodoroScreen(
     }
 
     LaunchedEffect(isRunning, mode) {
+        if (!isRunning) return@LaunchedEffect
+        val targetEndMs = if (endElapsedMs > 0L) {
+            endElapsedMs
+        } else {
+            (SystemClock.elapsedRealtime() + remainingSeconds * 1000L).also { endElapsedMs = it }
+        }
         while (isRunning && remainingSeconds > 0) {
-            delay(1000L)
-            remainingSeconds -= 1
-            if (remainingSeconds == 0) {
+            val remMs = (targetEndMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            remainingSeconds = ((remMs + 999L) / 1000L).toInt().coerceAtMost(totalSeconds)
+            if (remMs == 0L) {
                 isRunning = false
+                endElapsedMs = 0L
                 if (mode == FocusMode.FOCUS) {
                     onRecordSession(activeMinutes)
                 }
@@ -145,7 +155,9 @@ fun PomodoroScreen(
                 if (currentSoundEnabled) {
                     SoundAlertHelper.play(context, R.raw.pomodoro_bell)
                 }
+                break
             }
+            delay(200L)
         }
     }
 
@@ -273,6 +285,7 @@ fun PomodoroScreen(
                                 onClick = {
                                     SoundAlertHelper.stop()
                                     isRunning = false
+                                    endElapsedMs = 0L
                                     mode = item
                                     remainingSeconds = (if (item == FocusMode.FOCUS) customFocusMin else item.defaultMinutes) * 60
                                 },
@@ -293,6 +306,7 @@ fun PomodoroScreen(
                                 value = customFocusMin.toFloat(),
                                 onValueChange = {
                                     customFocusMin = it.toInt()
+                                    endElapsedMs = 0L
                                     remainingSeconds = customFocusMin * 60
                                 },
                                 valueRange = 5f..60f,
@@ -345,6 +359,7 @@ fun PomodoroScreen(
                             onClick = {
                                 SoundAlertHelper.stop()
                                 isRunning = false
+                                endElapsedMs = 0L
                                 remainingSeconds = activeMinutes * 60
                             },
                             modifier = Modifier
@@ -360,8 +375,20 @@ fun PomodoroScreen(
                         Button(
                             onClick = {
                                 SoundAlertHelper.stop()
-                                if (remainingSeconds == 0) remainingSeconds = activeMinutes * 60
-                                isRunning = !isRunning
+                                if (isRunning) {
+                                    val nowMs = SystemClock.elapsedRealtime()
+                                    if (endElapsedMs > nowMs) {
+                                        remainingSeconds = (((endElapsedMs - nowMs) + 999L) / 1000L)
+                                            .toInt()
+                                            .coerceAtMost(totalSeconds)
+                                    }
+                                    endElapsedMs = 0L
+                                    isRunning = false
+                                } else {
+                                    if (remainingSeconds == 0) remainingSeconds = activeMinutes * 60
+                                    endElapsedMs = SystemClock.elapsedRealtime() + remainingSeconds * 1000L
+                                    isRunning = true
+                                }
                             },
                             modifier = Modifier
                                 .weight(1.5f)
