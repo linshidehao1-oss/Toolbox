@@ -24,7 +24,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -42,24 +47,31 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.local.DayEventEntity
 import com.example.ui.components.ToolTopAppBar
 import com.example.ui.theme.AccentAmber
 import com.example.ui.theme.AccentCoral
 import com.example.ui.theme.BrandIndigo
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.util.SoundAlertHelper
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -102,6 +114,29 @@ fun DaysCounterScreen(
     var pinnedInput by remember { mutableStateOf(false) }
 
     val categories = remember { listOf("纪念日", "生日", "节日", "考试", "工作") }
+    var soundEnabled by rememberSaveable { mutableStateOf(true) }
+    var autoPlayedForToday by rememberSaveable { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val playingResId by SoundAlertHelper.playingResId.collectAsStateWithLifecycle()
+    val isDayAlertPlaying = playingResId == R.raw.day_alert
+
+    val todayEvents = remember(events, todayUtcMillis) {
+        events.filter { TimeUnit.MILLISECONDS.toDays(it.targetUtcMillis - todayUtcMillis) == 0L }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            SoundAlertHelper.stop()
+        }
+    }
+
+    LaunchedEffect(todayEvents.size, soundEnabled) {
+        if (todayEvents.isNotEmpty() && soundEnabled && !autoPlayedForToday) {
+            autoPlayedForToday = true
+            SoundAlertHelper.play(context, R.raw.day_alert)
+        }
+    }
 
     fun openNewDialog() {
         editingEvent = null
@@ -200,7 +235,38 @@ fun DaysCounterScreen(
                 isFavorite = isFavorite,
                 hapticEnabled = hapticEnabled,
                 onBack = onBack,
-                onToggleFavorite = onToggleFavorite
+                onToggleFavorite = onToggleFavorite,
+                actions = {
+                    IconButton(
+                        onClick = {
+                            if (isDayAlertPlaying) {
+                                SoundAlertHelper.stop()
+                            } else {
+                                SoundAlertHelper.play(context, R.raw.day_alert)
+                            }
+                        },
+                        modifier = Modifier.testTag("days_preview_sound_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isDayAlertPlaying) Icons.Rounded.Stop else Icons.Rounded.MusicNote,
+                            contentDescription = if (isDayAlertPlaying) "停止提醒音" else "试听提醒音"
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            soundEnabled = !soundEnabled
+                            if (!soundEnabled && isDayAlertPlaying) {
+                                SoundAlertHelper.stop()
+                            }
+                        },
+                        modifier = Modifier.testTag("days_sound_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = if (soundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                            contentDescription = "今日到期提醒音开关"
+                        )
+                    }
+                }
             )
         },
         floatingActionButton = {
@@ -250,6 +316,43 @@ fun DaysCounterScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (isDayAlertPlaying || todayEvents.isNotEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                FilterChip(
+                                    selected = isDayAlertPlaying,
+                                    onClick = {
+                                        if (isDayAlertPlaying) {
+                                            SoundAlertHelper.stop()
+                                        } else {
+                                            SoundAlertHelper.play(context, R.raw.day_alert)
+                                        }
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (isDayAlertPlaying) Icons.Rounded.NotificationsActive else Icons.Rounded.MusicNote,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            when {
+                                                isDayAlertPlaying -> "提醒音播放中 · 点击停止"
+                                                todayEvents.isNotEmpty() -> "今天是「${todayEvents.first().title}」· 点击播放祝贺铃声"
+                                                else -> "点击试听提醒音"
+                                            }
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("days_stop_sound_chip")
+                                )
+                            }
+                        }
+                    }
+
                     // Top Hero Card
                     item {
                         val diff = TimeUnit.MILLISECONDS.toDays(heroEvent.targetUtcMillis - todayUtcMillis)

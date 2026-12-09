@@ -6,12 +6,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -133,6 +135,33 @@ fun DecisionWheelScreen(
 
     val activePreset = presets.find { it.id == activePresetId }
 
+    fun spinWheel() {
+        if (!isSpinning && options.size >= 2) {
+            scope.launch {
+                isSpinning = true
+                resultText = null
+                if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                val extraSpins = 360f * Random.nextInt(5, 8)
+                val randomOffset = Random.nextFloat() * 360f
+                val target = rotation.value + extraSpins + randomOffset
+                rotation.animateTo(
+                    targetValue = target,
+                    animationSpec = tween(
+                        durationMillis = 2600,
+                        easing = FastOutSlowInEasing
+                    )
+                )
+                val normalized = ((rotation.value % 360f) + 360f) % 360f
+                val pointerAngleInWheel = (360f - normalized) % 360f
+                val sweep = 360f / options.size
+                val winningIndex = (pointerAngleInWheel / sweep).toInt() % options.size
+                resultText = options[winningIndex]
+                if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                isSpinning = false
+            }
+        }
+    }
+
     if (showCreateDialog) {
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
@@ -168,6 +197,243 @@ fun DecisionWheelScreen(
         )
     }
 
+    @Composable
+    fun WheelCanvasBox(modifier: Modifier = Modifier) {
+        Box(
+            modifier = modifier,
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val diameter = size.minDimension
+                val radius = diameter / 2f
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val count = options.size.coerceAtLeast(1)
+                val sweep = 360f / count
+
+                drawCircle(color = Color.White, radius = radius, center = center)
+
+                rotate(degrees = rotation.value, pivot = center) {
+                    options.forEachIndexed { index, label ->
+                        val startAngle = -90f + index * sweep
+                        val sliceColor = wheelPalette[index % wheelPalette.size]
+                        drawArc(
+                            color = sliceColor,
+                            startAngle = startAngle,
+                            sweepAngle = sweep,
+                            useCenter = true,
+                            topLeft = Offset(center.x - radius + 8f, center.y - radius + 8f),
+                            size = Size(diameter - 16f, diameter - 16f)
+                        )
+
+                        val midAngleRad = Math.toRadians((startAngle + sweep / 2f).toDouble())
+                        val textRadius = radius * 0.62f
+                        val tx = center.x + (textRadius * cos(midAngleRad)).toFloat()
+                        val ty = center.y + (textRadius * sin(midAngleRad)).toFloat()
+
+                        drawContext.canvas.nativeCanvas.apply {
+                            save()
+                            translate(tx, ty)
+                            rotate((startAngle + sweep / 2f + 90f))
+                            val paint = android.graphics.Paint().apply {
+                                color = android.graphics.Color.WHITE
+                                textSize = (radius * 0.13f).coerceIn(24f, 40f)
+                                textAlign = android.graphics.Paint.Align.CENTER
+                                isAntiAlias = true
+                                isFakeBoldText = true
+                            }
+                            val clipped = if (label.length > 6) label.take(5) + "…" else label
+                            drawText(clipped, 0f, paint.textSize / 3f, paint)
+                            restore()
+                        }
+                    }
+                }
+
+                drawCircle(color = Color.White, radius = radius * 0.14f, center = center)
+                drawCircle(color = BrandIndigo, radius = radius * 0.08f, center = center)
+
+                val pointerPath = Path().apply {
+                    moveTo(center.x, 26f)
+                    lineTo(center.x - 16f, 0f)
+                    lineTo(center.x + 16f, 0f)
+                    close()
+                }
+                drawPath(pointerPath, color = AccentCoral)
+            }
+        }
+    }
+
+    @Composable
+    fun PresetsRow() {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            presets.forEach { preset ->
+                FilterChip(
+                    selected = activePresetId == preset.id,
+                    onClick = {
+                        if (!isSpinning) {
+                            activePresetId = preset.id
+                            val parsed = parseOptions(preset.optionsJson)
+                            if (parsed.size >= 2) {
+                                options.clear()
+                                options.addAll(parsed)
+                            }
+                            resultText = null
+                        }
+                    },
+                    label = { Text(preset.title) }
+                )
+            }
+            FilterChip(
+                selected = false,
+                onClick = { if (!isSpinning) showCreateDialog = true },
+                leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("另存新转盘") }
+            )
+        }
+    }
+
+    @Composable
+    fun ResultCard(compact: Boolean) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(if (compact) 10.dp else 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = if (isSpinning) "正在转动命运转盘…" else "决定结果",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = resultText ?: "点击下方按钮开始抽取",
+                    style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("decision_result_text")
+                )
+            }
+        }
+    }
+
+    @Composable
+    fun SpinButton(compact: Boolean) {
+        Button(
+            onClick = ::spinWheel,
+            enabled = !isSpinning && options.size >= 2,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (compact) 46.dp else 52.dp)
+                .testTag("spin_wheel_button"),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Icon(Icons.Rounded.Casino, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = if (isSpinning) "抽取中…" else "开始转盘决定",
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+    }
+
+    @Composable
+    fun OptionEditorCard() {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "当前选项 (${options.size})",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    if (activePreset != null) {
+                        TextButton(
+                            onClick = {
+                                onSavePreset(activePreset.title, options.toList(), activePreset.id)
+                                scope.launch { snackbarHostState.showSnackbar("已更新「${activePreset.title}」到本地") }
+                            }
+                        ) {
+                            Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("保存修改")
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = newOptionText,
+                        onValueChange = { newOptionText = it },
+                        placeholder = { Text("输入新选项…") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("decision_option_input"),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    IconButton(
+                        onClick = {
+                            val trimmed = newOptionText.trim()
+                            if (trimmed.isNotEmpty() && !isSpinning) {
+                                options.add(trimmed)
+                                newOptionText = ""
+                            }
+                        },
+                        modifier = Modifier.testTag("add_decision_option_button")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "添加选项")
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    options.forEachIndexed { index, item ->
+                        InputChip(
+                            selected = false,
+                            onClick = {
+                                if (!isSpinning && options.size > 2) {
+                                    options.removeAt(index)
+                                }
+                            },
+                            label = { Text(item) },
+                            trailingIcon = if (options.size > 2) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "删除 $item",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else null
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             ToolTopAppBar(
@@ -192,280 +458,80 @@ fun DecisionWheelScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
         ) {
-            Column(
-                modifier = Modifier.widthIn(max = 560.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Local Presets
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            val isLandscape = maxWidth > maxHeight && maxWidth >= 520.dp
+
+            if (isLandscape) {
+                val wheelSize = (maxHeight - 24.dp).coerceIn(170.dp, 310.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 940.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    presets.forEach { preset ->
-                        FilterChip(
-                            selected = activePresetId == preset.id,
-                            onClick = {
-                                if (!isSpinning) {
-                                    activePresetId = preset.id
-                                    val parsed = parseOptions(preset.optionsJson)
-                                    if (parsed.size >= 2) {
-                                        options.clear()
-                                        options.addAll(parsed)
-                                    }
-                                    resultText = null
-                                }
-                            },
-                            label = { Text(preset.title) }
+                    Box(
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        WheelCanvasBox(
+                            modifier = Modifier
+                                .size(wheelSize)
+                                .aspectRatio(1f)
                         )
                     }
-                    FilterChip(
-                        selected = false,
-                        onClick = { if (!isSpinning) showCreateDialog = true },
-                        leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("另存新转盘") }
-                    )
-                }
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Wheel Canvas + Top Pointer
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.82f)
-                        .widthIn(max = 340.dp)
-                        .aspectRatio(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val diameter = size.minDimension
-                        val radius = diameter / 2f
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        val count = options.size.coerceAtLeast(1)
-                        val sweep = 360f / count
-
-                        drawCircle(color = Color.White, radius = radius, center = center)
-
-                        rotate(degrees = rotation.value, pivot = center) {
-                            options.forEachIndexed { index, label ->
-                                val startAngle = -90f + index * sweep
-                                val sliceColor = wheelPalette[index % wheelPalette.size]
-                                drawArc(
-                                    color = sliceColor,
-                                    startAngle = startAngle,
-                                    sweepAngle = sweep,
-                                    useCenter = true,
-                                    topLeft = Offset(center.x - radius + 8f, center.y - radius + 8f),
-                                    size = Size(diameter - 16f, diameter - 16f)
-                                )
-
-                                val midAngleRad = Math.toRadians((startAngle + sweep / 2f).toDouble())
-                                val textRadius = radius * 0.62f
-                                val tx = center.x + (textRadius * cos(midAngleRad)).toFloat()
-                                val ty = center.y + (textRadius * sin(midAngleRad)).toFloat()
-
-                                drawContext.canvas.nativeCanvas.apply {
-                                    save()
-                                    translate(tx, ty)
-                                    rotate((startAngle + sweep / 2f + 90f))
-                                    val paint = android.graphics.Paint().apply {
-                                        color = android.graphics.Color.WHITE
-                                        textSize = (radius * 0.13f).coerceIn(26f, 40f)
-                                        textAlign = android.graphics.Paint.Align.CENTER
-                                        isAntiAlias = true
-                                        isFakeBoldText = true
-                                    }
-                                    val clipped = if (label.length > 6) label.take(5) + "…" else label
-                                    drawText(clipped, 0f, paint.textSize / 3f, paint)
-                                    restore()
-                                }
-                            }
-                        }
-
-                        drawCircle(color = Color.White, radius = radius * 0.14f, center = center)
-                        drawCircle(color = BrandIndigo, radius = radius * 0.08f, center = center)
-
-                        val pointerPath = Path().apply {
-                            moveTo(center.x, 26f)
-                            lineTo(center.x - 16f, 0f)
-                            lineTo(center.x + 16f, 0f)
-                            close()
-                        }
-                        drawPath(pointerPath, color = AccentCoral)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Result display
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                ) {
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
+                            .weight(1.1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ResultCard(compact = true)
+                        SpinButton(compact = true)
+                        PresetsRow()
+                        OptionEditorCard()
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Column(
+                        modifier = Modifier.widthIn(max = 560.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            text = if (isSpinning) "正在转动命运转盘…" else "决定结果",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        PresetsRow()
+                        Spacer(modifier = Modifier.height(14.dp))
+                        WheelCanvasBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.82f)
+                                .widthIn(max = 340.dp)
+                                .aspectRatio(1f)
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = resultText ?: "点击下方按钮开始抽取",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.testTag("decision_result_text")
-                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        ResultCard(compact = false)
+                        Spacer(modifier = Modifier.height(14.dp))
+                        SpinButton(compact = false)
+                        Spacer(modifier = Modifier.height(16.dp))
+                        OptionEditorCard()
+                        Spacer(modifier = Modifier.height(20.dp))
                     }
                 }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Button(
-                    onClick = {
-                        if (!isSpinning && options.size >= 2) {
-                            scope.launch {
-                                isSpinning = true
-                                resultText = null
-                                if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                val extraSpins = 360f * Random.nextInt(5, 8)
-                                val randomOffset = Random.nextFloat() * 360f
-                                val target = rotation.value + extraSpins + randomOffset
-                                rotation.animateTo(
-                                    targetValue = target,
-                                    animationSpec = tween(
-                                        durationMillis = 2600,
-                                        easing = FastOutSlowInEasing
-                                    )
-                                )
-                                val normalized = ((rotation.value % 360f) + 360f) % 360f
-                                val pointerAngleInWheel = (360f - normalized) % 360f
-                                val sweep = 360f / options.size
-                                val winningIndex = (pointerAngleInWheel / sweep).toInt() % options.size
-                                resultText = options[winningIndex]
-                                if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                isSpinning = false
-                            }
-                        }
-                    },
-                    enabled = !isSpinning && options.size >= 2,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("spin_wheel_button"),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(Icons.Rounded.Casino, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isSpinning) "抽取中…" else "开始转盘决定",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Option editor with local auto-save button
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "当前选项 (${options.size})",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            if (activePreset != null) {
-                                TextButton(
-                                    onClick = {
-                                        onSavePreset(activePreset.title, options.toList(), activePreset.id)
-                                        scope.launch { snackbarHostState.showSnackbar("已更新「${activePreset.title}」到本地") }
-                                    }
-                                ) {
-                                    Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("保存修改")
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = newOptionText,
-                                onValueChange = { newOptionText = it },
-                                placeholder = { Text("输入新选项…") },
-                                singleLine = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("decision_option_input"),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            IconButton(
-                                onClick = {
-                                    val trimmed = newOptionText.trim()
-                                    if (trimmed.isNotEmpty() && !isSpinning) {
-                                        options.add(trimmed)
-                                        newOptionText = ""
-                                    }
-                                },
-                                modifier = Modifier.testTag("add_decision_option_button")
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = "添加选项")
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            options.forEachIndexed { index, item ->
-                                InputChip(
-                                    selected = false,
-                                    onClick = {
-                                        if (!isSpinning && options.size > 2) {
-                                            options.removeAt(index)
-                                        }
-                                    },
-                                    label = { Text(item) },
-                                    trailingIcon = if (options.size > 2) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = "删除 $item",
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    } else null
-                                )
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(20.dp))
             }
         }
     }

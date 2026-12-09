@@ -1,7 +1,5 @@
 package com.example.ui.screens.tools.efficiency
 
-import android.media.AudioManager
-import android.media.ToneGenerator
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -23,9 +21,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
@@ -45,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,17 +54,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.local.PomodoroRecordEntity
 import com.example.ui.components.ToolTopAppBar
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.util.SoundAlertHelper
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
@@ -97,6 +103,10 @@ fun PomodoroScreen(
 
     val haptic = LocalHapticFeedback.current
     val view = LocalView.current
+    val context = LocalContext.current
+    val currentSoundEnabled by rememberUpdatedState(soundEnabled)
+    val playingResId by SoundAlertHelper.playingResId.collectAsStateWithLifecycle()
+    val isBellPlaying = playingResId == R.raw.pomodoro_bell
 
     val todayStartMillis = remember {
         Calendar.getInstance().apply {
@@ -108,6 +118,12 @@ fun PomodoroScreen(
     }
     val todayMinutes = remember(records, todayStartMillis) {
         records.filter { it.completedAt >= todayStartMillis }.sumOf { it.minutes }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            SoundAlertHelper.stop()
+        }
     }
 
     DisposableEffect(isRunning, view) {
@@ -126,13 +142,8 @@ fun PomodoroScreen(
                     onRecordSession(activeMinutes)
                 }
                 if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                if (soundEnabled) {
-                    runCatching {
-                        val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75)
-                        tone.startTone(ToneGenerator.TONE_PROP_ACK, 350)
-                        delay(450L)
-                        tone.release()
-                    }
+                if (currentSoundEnabled) {
+                    SoundAlertHelper.play(context, R.raw.pomodoro_bell)
                 }
             }
         }
@@ -152,10 +163,33 @@ fun PomodoroScreen(
                 onBack = onBack,
                 onToggleFavorite = onToggleFavorite,
                 actions = {
-                    IconButton(onClick = { soundEnabled = !soundEnabled }) {
+                    IconButton(
+                        onClick = {
+                            if (isBellPlaying) {
+                                SoundAlertHelper.stop()
+                            } else {
+                                SoundAlertHelper.play(context, R.raw.pomodoro_bell)
+                            }
+                        },
+                        modifier = Modifier.testTag("pomodoro_preview_sound_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isBellPlaying) Icons.Rounded.Stop else Icons.Rounded.MusicNote,
+                            contentDescription = if (isBellPlaying) "停止提示音" else "试听提示音"
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            soundEnabled = !soundEnabled
+                            if (!soundEnabled && isBellPlaying) {
+                                SoundAlertHelper.stop()
+                            }
+                        },
+                        modifier = Modifier.testTag("pomodoro_sound_toggle_button")
+                    ) {
                         Icon(
                             imageVector = if (soundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
-                            contentDescription = "完成提示音"
+                            contentDescription = "完成提示音开关"
                         )
                     }
                     if (records.isNotEmpty()) {
@@ -237,6 +271,7 @@ fun PomodoroScreen(
                             FilterChip(
                                 selected = mode == item,
                                 onClick = {
+                                    SoundAlertHelper.stop()
                                     isRunning = false
                                     mode = item
                                     remainingSeconds = (if (item == FocusMode.FOCUS) customFocusMin else item.defaultMinutes) * 60
@@ -272,9 +307,25 @@ fun PomodoroScreen(
             val bottomActions: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    if (isBellPlaying) {
+                        FilterChip(
+                            selected = true,
+                            onClick = { SoundAlertHelper.stop() },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Rounded.NotificationsActive,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("提示音播放中 · 点击停止") },
+                            modifier = Modifier.testTag("pomodoro_stop_sound_chip")
+                        )
+                    }
+
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
@@ -292,6 +343,7 @@ fun PomodoroScreen(
                     ) {
                         FilledTonalButton(
                             onClick = {
+                                SoundAlertHelper.stop()
                                 isRunning = false
                                 remainingSeconds = activeMinutes * 60
                             },
@@ -307,6 +359,7 @@ fun PomodoroScreen(
                         }
                         Button(
                             onClick = {
+                                SoundAlertHelper.stop()
                                 if (remainingSeconds == 0) remainingSeconds = activeMinutes * 60
                                 isRunning = !isRunning
                             },

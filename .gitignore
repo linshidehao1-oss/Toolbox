@@ -10,9 +10,23 @@
 /.idea/assetWizardSettings.xml
 .DS_Store
 /build
+**/build/
 /captures
 .externalNativeBuild
 .cxx
 local.properties
 .env
 debug.keystore
+*.jks
+*.apk
+*.aab
+
+# AI Studio 工作区临时文件、调试截图与构建产物
+/.aistudio/
+/.build-outputs/
+/public/assets/aistudio/
+
+# 测试报告与缓存
+**/test-results/
+**/reports/
+*.hprof

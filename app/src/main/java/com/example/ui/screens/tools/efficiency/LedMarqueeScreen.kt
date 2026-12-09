@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -147,7 +148,10 @@ fun LedMarqueeScreen(
             AccentCyan,
             AccentEmerald,
             AccentRose,
-            AccentCoral
+            AccentCoral,
+            Color(0xFFFACC15),
+            Color(0xFFC084FC),
+            Color(0xFF38BDF8)
         )
     }
 
@@ -156,7 +160,11 @@ fun LedMarqueeScreen(
             MarqueeBgOption("纯黑", Color(0xFF0B0D12)),
             MarqueeBgOption("深蓝", Color(0xFF081533)),
             MarqueeBgOption("暗红", Color(0xFF2B0813)),
-            MarqueeBgOption("霓紫", Color(0xFF1A0930))
+            MarqueeBgOption("霓紫", Color(0xFF1A0930)),
+            MarqueeBgOption("墨绿", Color(0xFF07231A)),
+            MarqueeBgOption("暗金", Color(0xFF241706)),
+            MarqueeBgOption("深青", Color(0xFF062129)),
+            MarqueeBgOption("夜岩", Color(0xFF1E2430))
         )
     }
 
@@ -392,271 +400,342 @@ fun LedMarqueeScreen(
                     }
                 }
             } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 680.dp)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                BoxWithConstraints(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter
                 ) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(0.42f)
-                            .clickable { fullScreenMode = true },
-                        shape = RoundedCornerShape(24.dp),
-                        color = boardBgColor,
-                        shadowElevation = 4.dp
-                    ) {
-                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                            val maxPreviewFont = (maxHeight.value * 0.65f).coerceAtLeast(24f)
-                            val previewFontSize = if (fitScreenSize) {
-                                (maxHeight.value * 0.52f).coerceIn(48f, 170f).sp
-                            } else {
-                                fontSizeSp.coerceIn(24f, maxPreviewFont).sp
-                            }
-                            MarqueeScrollingTrack(
-                                text = text.ifBlank { "请输入弹幕文字" },
-                                textColor = effectiveTextColor,
-                                boardBgColor = boardBgColor,
-                                fontSize = previewFontSize,
-                                styleOption = selectedStyle,
-                                offsetX = offsetX,
-                                onContainerWidth = { containerWidthPx = it },
-                                onTextWidth = { textWidthPx = it },
-                                textTagName = "marquee_display_text"
-                            )
-                            Text(
-                                text = "点击灯牌进入横屏全屏模式",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.48f),
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 10.dp)
-                            )
-                        }
-                    }
+                    val isLandscape = maxWidth > maxHeight && maxWidth >= 520.dp
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        quickPhrases.forEach { phrase ->
-                            FilterChip(
-                                selected = text == phrase,
-                                onClick = { text = phrase },
-                                label = { Text(phrase) }
-                            )
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(0.58f),
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                    val previewBoard: @Composable (Modifier) -> Unit = { boardModifier ->
+                        Surface(
+                            modifier = boardModifier.clickable { fullScreenMode = true },
+                            shape = RoundedCornerShape(24.dp),
+                            color = boardBgColor,
+                            shadowElevation = 4.dp
                         ) {
-                            OutlinedTextField(
-                                value = text,
-                                onValueChange = { text = it },
-                                label = { Text("弹幕内容") },
-                                trailingIcon = {
-                                    if (text.isNotEmpty()) {
-                                        IconButton(onClick = { text = "" }) {
-                                            Icon(Icons.Rounded.Close, contentDescription = "清空弹幕")
-                                        }
-                                    }
-                                },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("marquee_text_input")
-                            )
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                FilterChip(
-                                    selected = fitScreenSize,
-                                    onClick = { fitScreenSize = !fitScreenSize },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Rounded.FitScreen,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    label = { Text("铺满屏幕") },
-                                    modifier = Modifier.testTag("marquee_fit_screen_chip")
+                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                val maxPreviewFont = (maxHeight.value * 0.65f).coerceAtLeast(24f)
+                                val previewFontSize = if (fitScreenSize) {
+                                    (maxHeight.value * 0.52f).coerceIn(48f, 170f).sp
+                                } else {
+                                    fontSizeSp.coerceIn(24f, maxPreviewFont).sp
+                                }
+                                MarqueeScrollingTrack(
+                                    text = text.ifBlank { "请输入弹幕文字" },
+                                    textColor = effectiveTextColor,
+                                    boardBgColor = boardBgColor,
+                                    fontSize = previewFontSize,
+                                    styleOption = selectedStyle,
+                                    offsetX = offsetX,
+                                    onContainerWidth = { containerWidthPx = it },
+                                    onTextWidth = { textWidthPx = it },
+                                    textTagName = "marquee_display_text"
                                 )
-                                FilterChip(
-                                    selected = isPaused,
-                                    onClick = { isPaused = !isPaused },
-                                    leadingIcon = {
-                                        Icon(
-                                            if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    label = { Text(if (isPaused) "静止中" else "滚动中") },
-                                    modifier = Modifier.testTag("marquee_pause_chip")
-                                )
-                                FilterChip(
-                                    selected = blinkEnabled,
-                                    onClick = { blinkEnabled = !blinkEnabled },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Rounded.FlashOn,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    label = { Text("闪烁灯效") },
-                                    modifier = Modifier.testTag("marquee_blink_chip")
+                                Text(
+                                    text = "点击灯牌进入横屏全屏模式",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.48f),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = 10.dp)
                                 )
                             }
+                        }
+                    }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
+                    val phraseStrip: @Composable () -> Unit = {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            quickPhrases.forEach { phrase ->
+                                FilterChip(
+                                    selected = text == phrase,
+                                    onClick = { text = phrase },
+                                    label = { Text(phrase) }
+                                )
+                            }
+                        }
+                    }
+
+                    val controlCard: @Composable (Modifier) -> Unit = { cardModifier ->
+                        Surface(
+                            modifier = cardModifier,
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 1.dp
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("字体", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(44.dp))
+                                OutlinedTextField(
+                                    value = text,
+                                    onValueChange = { text = it },
+                                    label = { Text("弹幕内容") },
+                                    trailingIcon = {
+                                        if (text.isNotEmpty()) {
+                                            IconButton(onClick = { text = "" }) {
+                                                Icon(Icons.Rounded.Close, contentDescription = "清空弹幕")
+                                            }
+                                        }
+                                    },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("marquee_text_input")
+                                )
+
                                 Row(
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .fillMaxWidth()
                                         .horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    MarqueeStyleOption.entries.forEach { option ->
-                                        FilterChip(
-                                            selected = selectedStyleKey == option.key,
-                                            onClick = { selectedStyleKey = option.key },
-                                            label = {
-                                                Text(
-                                                    text = option.label,
-                                                    fontFamily = option.fontFamily,
-                                                    fontWeight = option.fontWeight,
-                                                    fontStyle = if (option == MarqueeStyleOption.ITALIC_RACING) FontStyle.Italic else FontStyle.Normal
-                                                )
-                                            },
-                                            modifier = Modifier.testTag("marquee_font_${option.key}")
-                                        )
+                                    FilterChip(
+                                        selected = fitScreenSize,
+                                        onClick = { fitScreenSize = !fitScreenSize },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.FitScreen,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        label = { Text("铺满屏幕") },
+                                        modifier = Modifier.testTag("marquee_fit_screen_chip")
+                                    )
+                                    FilterChip(
+                                        selected = isPaused,
+                                        onClick = { isPaused = !isPaused },
+                                        leadingIcon = {
+                                            Icon(
+                                                if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        label = { Text(if (isPaused) "静止中" else "滚动中") },
+                                        modifier = Modifier.testTag("marquee_pause_chip")
+                                    )
+                                    FilterChip(
+                                        selected = blinkEnabled,
+                                        onClick = { blinkEnabled = !blinkEnabled },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.FlashOn,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        label = { Text("闪烁灯效") },
+                                        modifier = Modifier.testTag("marquee_blink_chip")
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("字体", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(44.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        MarqueeStyleOption.entries.forEach { option ->
+                                            FilterChip(
+                                                selected = selectedStyleKey == option.key,
+                                                onClick = { selectedStyleKey = option.key },
+                                                label = {
+                                                    Text(
+                                                        text = option.label,
+                                                        fontFamily = option.fontFamily,
+                                                        fontWeight = option.fontWeight,
+                                                        fontStyle = if (option == MarqueeStyleOption.ITALIC_RACING) FontStyle.Italic else FontStyle.Normal
+                                                    )
+                                                },
+                                                modifier = Modifier.testTag("marquee_font_${option.key}")
+                                            )
+                                        }
                                     }
                                 }
-                            }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "速度",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.width(44.dp)
-                                )
-                                Slider(
-                                    value = speedDpPerSec,
-                                    onValueChange = {
-                                        isPaused = false
-                                        speedDpPerSec = it
-                                    },
-                                    valueRange = 40f..650f,
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "速度",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.width(44.dp)
+                                    )
+                                    Slider(
+                                        value = speedDpPerSec,
+                                        onValueChange = {
+                                            isPaused = false
+                                            speedDpPerSec = it
+                                        },
+                                        valueRange = 40f..650f,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("marquee_speed_slider")
+                                    )
+                                    Text(
+                                        text = "${speedDpPerSec.roundToInt()}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.width(34.dp)
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "字号",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.width(44.dp)
+                                    )
+                                    Slider(
+                                        value = fontSizeSp,
+                                        onValueChange = {
+                                            fitScreenSize = false
+                                            fontSizeSp = it
+                                        },
+                                        valueRange = 24f..160f,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("marquee_size_slider")
+                                    )
+                                    Text(
+                                        text = if (fitScreenSize) "满屏" else "${fontSizeSp.roundToInt()}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.width(34.dp)
+                                    )
+                                }
+
+                                // Separate full-width scrollable row for Text Colors
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("marquee_speed_slider")
-                                )
-                                Text(
-                                    text = "${speedDpPerSec.roundToInt()}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.width(34.dp)
-                                )
-                            }
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("颜色", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(44.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        colorChoices.forEachIndexed { idx, color ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .background(color)
+                                                    .border(
+                                                        width = if (selectedTextColorIdx == idx) 3.dp else 1.dp,
+                                                        color = if (selectedTextColorIdx == idx) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.45f),
+                                                        shape = CircleShape
+                                                    )
+                                                    .clickable { selectedTextColorIdx = idx }
+                                                    .testTag("marquee_text_color_$idx")
+                                            )
+                                        }
+                                    }
+                                }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "字号",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.width(44.dp)
-                                )
-                                Slider(
-                                    value = fontSizeSp,
-                                    onValueChange = {
-                                        fitScreenSize = false
-                                        fontSizeSp = it
-                                    },
-                                    valueRange = 24f..160f,
+                                // Separate full-width scrollable row for Background Colors placed cleanly underneath
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("marquee_size_slider")
-                                )
-                                Text(
-                                    text = if (fitScreenSize) "满屏" else "${fontSizeSp.roundToInt()}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.width(34.dp)
-                                )
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp, bottom = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("底色", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(44.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        bgChoices.forEachIndexed { idx, bg ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .background(bg.color)
+                                                    .border(
+                                                        width = if (selectedBgIdx == idx) 3.dp else 1.dp,
+                                                        color = if (selectedBgIdx == idx) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.55f),
+                                                        shape = CircleShape
+                                                    )
+                                                    .clickable { selectedBgIdx = idx }
+                                                    .testTag("marquee_bg_color_$idx")
+                                            )
+                                        }
+                                    }
+                                }
                             }
+                        }
+                    }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                    if (isLandscape) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .widthIn(max = 960.dp)
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.95f)
+                                    .fillMaxHeight(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("颜色", style = MaterialTheme.typography.labelMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    colorChoices.forEachIndexed { idx, color ->
-                                        Box(
-                                            modifier = Modifier
-                                                .size(26.dp)
-                                                .clip(CircleShape)
-                                                .background(color)
-                                                .border(
-                                                    width = if (selectedTextColorIdx == idx) 3.dp else 1.dp,
-                                                    color = if (selectedTextColorIdx == idx) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f),
-                                                    shape = CircleShape
-                                                )
-                                                .clickable { selectedTextColorIdx = idx }
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("底色", style = MaterialTheme.typography.labelMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    bgChoices.forEachIndexed { idx, bg ->
-                                        Box(
-                                            modifier = Modifier
-                                                .size(24.dp)
-                                                .clip(CircleShape)
-                                                .background(bg.color)
-                                                .border(
-                                                    width = if (selectedBgIdx == idx) 2.5.dp else 1.dp,
-                                                    color = if (selectedBgIdx == idx) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.5f),
-                                                    shape = CircleShape
-                                                )
-                                                .clickable { selectedBgIdx = idx }
-                                        )
-                                    }
-                                }
+                                previewBoard(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                )
+                                phraseStrip()
                             }
+                            controlCard(
+                                Modifier
+                                    .weight(1.1f)
+                                    .fillMaxHeight()
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .widthIn(max = 680.dp)
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            previewBoard(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(0.4f)
+                            )
+                            phraseStrip()
+                            controlCard(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(0.6f)
+                            )
                         }
                     }
                 }

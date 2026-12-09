@@ -14,9 +14,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -123,6 +125,215 @@ fun TextCardScreen(
         }
     }
 
+    @Composable
+    fun PreviewCard(compact: Boolean) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(if (compact) 20.dp else 24.dp),
+            color = style.bgColor
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(if (compact) 14.dp else 20.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = style.cardColor,
+                shadowElevation = 4.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = if (compact) 16.dp else 22.dp,
+                            vertical = if (compact) 18.dp else 26.dp
+                        ),
+                    horizontalAlignment = if (centerAlign) Alignment.CenterHorizontally else Alignment.Start
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 32.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(style.accentColor)
+                    )
+                    Spacer(modifier = Modifier.height(if (compact) 12.dp else 18.dp))
+                    Text(
+                        text = quoteText.ifBlank { "输入你想记录的金句或想法…" },
+                        color = style.textColor,
+                        fontSize = fontSizeSp.sp,
+                        lineHeight = (fontSizeSp * 1.55f).sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = if (centerAlign) TextAlign.Center else TextAlign.Start,
+                        modifier = Modifier.testTag("text_card_preview")
+                    )
+                    Spacer(modifier = Modifier.height(if (compact) 14.dp else 22.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (authorText.isNotBlank()) "— $authorText" else "",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = style.textColor.copy(alpha = 0.65f)
+                        )
+                        if (showDateStamp) {
+                            Text(
+                                text = todayLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = style.accentColor.copy(alpha = 0.8f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun ControlsCard() {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = quoteText,
+                    onValueChange = { quoteText = it },
+                    label = { Text("卡片正文") },
+                    minLines = 3,
+                    maxLines = 6,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = authorText,
+                    onValueChange = { authorText = it },
+                    label = { Text("署名 / 出处（选填）") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("卡片配色", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        styles.forEachIndexed { idx, s ->
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(s.cardColor)
+                                    .border(
+                                        width = if (selectedStyleIdx == idx) 3.dp else 1.dp,
+                                        color = if (selectedStyleIdx == idx) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f),
+                                        shape = CircleShape
+                                    )
+                                    .clickable { selectedStyleIdx = idx }
+                            )
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !centerAlign,
+                        onClick = { centerAlign = false },
+                        leadingIcon = { Icon(Icons.Rounded.FormatAlignLeft, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("左对齐") }
+                    )
+                    FilterChip(
+                        selected = centerAlign,
+                        onClick = { centerAlign = true },
+                        leadingIcon = { Icon(Icons.Rounded.FormatAlignCenter, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("居中") }
+                    )
+                    FilterChip(
+                        selected = showDateStamp,
+                        onClick = { showDateStamp = !showDateStamp },
+                        label = { Text("显示日期") }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("字号 ${fontSizeSp.toInt()}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(64.dp))
+                    Slider(
+                        value = fontSizeSp,
+                        onValueChange = { fontSizeSp = it },
+                        valueRange = 15f..28f,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun ExportActionsRow(compact: Boolean) {
+        val btnHeight = if (compact) 44.dp else 50.dp
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            FilledTonalButton(
+                onClick = {
+                    val bmp = renderTextCardBitmap(quoteText, authorText, todayLabel, showDateStamp, centerAlign, fontSizeSp, style)
+                    val savedUri = ImageExportHelper.saveBitmapToGalleryOrUri(
+                        context,
+                        bmp,
+                        "text_card_${System.currentTimeMillis()}"
+                    )
+                    if (savedUri != null) {
+                        scope.launch { snackbarHostState.showSnackbar("已保存图片到相册 Pictures/LightToolbox") }
+                    } else {
+                        createDocumentLauncher.launch("text_card_${System.currentTimeMillis()}.png")
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(btnHeight)
+                    .testTag("save_text_card_button"),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Rounded.Download, contentDescription = null)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("保存图片", maxLines = 1)
+            }
+
+            Button(
+                onClick = {
+                    val bmp = renderTextCardBitmap(quoteText, authorText, todayLabel, showDateStamp, centerAlign, fontSizeSp, style)
+                    ImageExportHelper.shareBitmap(
+                        context,
+                        bmp,
+                        "text_card_share",
+                        "分享文字卡片"
+                    )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(btnHeight)
+                    .testTag("share_text_card_button"),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = null)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("分享卡片", maxLines = 1)
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             ToolTopAppBar(
@@ -135,220 +346,64 @@ fun TextCardScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 580.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // Live Preview Card
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = style.bgColor
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        color = style.cardColor,
-                        shadowElevation = 4.dp
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 22.dp, vertical = 26.dp),
-                            horizontalAlignment = if (centerAlign) Alignment.CenterHorizontally else Alignment.Start
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 32.dp, height = 4.dp)
-                                    .clip(CircleShape)
-                                    .background(style.accentColor)
-                            )
-                            Spacer(modifier = Modifier.height(18.dp))
-                            Text(
-                                text = quoteText.ifBlank { "输入你想记录的金句或想法…" },
-                                color = style.textColor,
-                                fontSize = fontSizeSp.sp,
-                                lineHeight = (fontSizeSp * 1.55f).sp,
-                                fontWeight = FontWeight.Medium,
-                                textAlign = if (centerAlign) TextAlign.Center else TextAlign.Start,
-                                modifier = Modifier.testTag("text_card_preview")
-                            )
-                            Spacer(modifier = Modifier.height(22.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (authorText.isNotBlank()) "— $authorText" else "",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = style.textColor.copy(alpha = 0.65f)
-                                )
-                                if (showDateStamp) {
-                                    Text(
-                                        text = todayLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = style.accentColor.copy(alpha = 0.8f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+            val isLandscape = maxWidth > maxHeight && maxWidth >= 520.dp
 
-                // Controls
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp
+            if (isLandscape) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 960.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedTextField(
-                            value = quoteText,
-                            onValueChange = { quoteText = it },
-                            label = { Text("卡片正文") },
-                            minLines = 3,
-                            maxLines = 6,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = authorText,
-                            onValueChange = { authorText = it },
-                            label = { Text("署名 / 出处（选填）") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text("卡片配色", style = MaterialTheme.typography.labelMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                styles.forEachIndexed { idx, s ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                            .background(s.cardColor)
-                                            .border(
-                                                width = if (selectedStyleIdx == idx) 3.dp else 1.dp,
-                                                color = if (selectedStyleIdx == idx) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f),
-                                                shape = CircleShape
-                                            )
-                                            .clickable { selectedStyleIdx = idx }
-                                    )
-                                }
-                            }
+                            PreviewCard(compact = true)
                         }
+                        ExportActionsRow(compact = true)
+                    }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = !centerAlign,
-                                onClick = { centerAlign = false },
-                                leadingIcon = { Icon(Icons.Rounded.FormatAlignLeft, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("左对齐") }
-                            )
-                            FilterChip(
-                                selected = centerAlign,
-                                onClick = { centerAlign = true },
-                                leadingIcon = { Icon(Icons.Rounded.FormatAlignCenter, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("居中") }
-                            )
-                            FilterChip(
-                                selected = showDateStamp,
-                                onClick = { showDateStamp = !showDateStamp },
-                                label = { Text("显示日期") }
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("字号 ${fontSizeSp.toInt()}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(64.dp))
-                            Slider(
-                                value = fontSizeSp,
-                                onValueChange = { fontSizeSp = it },
-                                valueRange = 15f..28f,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ControlsCard()
                     }
                 }
-
-                // Export Actions
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 580.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    FilledTonalButton(
-                        onClick = {
-                            val bmp = renderTextCardBitmap(quoteText, authorText, todayLabel, showDateStamp, centerAlign, fontSizeSp, style)
-                            val savedUri = ImageExportHelper.saveBitmapToGalleryOrUri(
-                                context,
-                                bmp,
-                                "text_card_${System.currentTimeMillis()}"
-                            )
-                            if (savedUri != null) {
-                                scope.launch { snackbarHostState.showSnackbar("已保存图片到相册 Pictures/LightToolbox") }
-                            } else {
-                                createDocumentLauncher.launch("text_card_${System.currentTimeMillis()}.png")
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("save_text_card_button"),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Icon(Icons.Rounded.Download, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("保存图片")
-                    }
-
-                    Button(
-                        onClick = {
-                            val bmp = renderTextCardBitmap(quoteText, authorText, todayLabel, showDateStamp, centerAlign, fontSizeSp, style)
-                            ImageExportHelper.shareBitmap(
-                                context,
-                                bmp,
-                                "text_card_share",
-                                "分享文字卡片"
-                            )
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("share_text_card_button"),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Icon(Icons.Rounded.Share, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("分享卡片")
-                    }
+                    PreviewCard(compact = false)
+                    ControlsCard()
+                    ExportActionsRow(compact = false)
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
-
-                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }

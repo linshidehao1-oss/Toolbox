@@ -11,10 +11,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -70,6 +74,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QrGeneratorScreen(
     isFavorite: Boolean,
@@ -110,6 +115,214 @@ fun QrGeneratorScreen(
         }
     }
 
+    @Composable
+    fun QrPreviewBox(modifier: Modifier = Modifier) {
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(24.dp),
+            color = Color.White,
+            shadowElevation = 4.dp
+        ) {
+            if (bitMatrix == null) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "输入内容后即时生成二维码",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.Gray
+                    )
+                }
+            } else {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(18.dp)
+                        .testTag("qr_code_canvas")
+                ) {
+                    val matrixWidth = bitMatrix.width
+                    val matrixHeight = bitMatrix.height
+                    val cellW = size.width / matrixWidth
+                    val cellH = size.height / matrixHeight
+                    for (y in 0 until matrixHeight) {
+                        for (x in 0 until matrixWidth) {
+                            if (bitMatrix.get(x, y)) {
+                                drawRect(
+                                    color = qrColor,
+                                    topLeft = Offset(x * cellW, y * cellH),
+                                    size = Size(cellW + 0.5f, cellH + 0.5f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun QrExportRow(compact: Boolean) {
+        if (bitMatrix != null) {
+            val btnHeight = if (compact) 44.dp else 50.dp
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = {
+                        val bmp = renderQrBitmap(bitMatrix, qrColor)
+                        val savedUri = ImageExportHelper.saveBitmapToGalleryOrUri(
+                            context,
+                            bmp,
+                            "qr_code_${System.currentTimeMillis()}"
+                        )
+                        if (savedUri != null) {
+                            scope.launch { snackbarHostState.showSnackbar("已保存高清二维码到相册 Pictures/LightToolbox") }
+                        } else {
+                            createDocumentLauncher.launch("qr_code_${System.currentTimeMillis()}.png")
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(btnHeight)
+                        .testTag("save_qr_button"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("保存高清图", maxLines = 1)
+                }
+
+                Button(
+                    onClick = {
+                        val bmp = renderQrBitmap(bitMatrix, qrColor)
+                        ImageExportHelper.shareBitmap(
+                            context,
+                            bmp,
+                            "qr_share",
+                            "分享二维码"
+                        )
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(btnHeight)
+                        .testTag("share_qr_button"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Rounded.Share, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("分享二维码", maxLines = 1)
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun SampleChipsRow() {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = false,
+                onClick = { content = "https://www.example.com" },
+                label = { Text("网址示例") }
+            )
+            FilterChip(
+                selected = false,
+                onClick = { content = "WIFI:T:WPA;S:MyWiFi;P:12345678;;" },
+                label = { Text("Wi-Fi 码") }
+            )
+            FilterChip(
+                selected = false,
+                onClick = { content = "欢迎联系我：13800138000" },
+                label = { Text("名片文本") }
+            )
+        }
+    }
+
+    @Composable
+    fun QrInputField() {
+        OutlinedTextField(
+            value = content,
+            onValueChange = { content = it },
+            label = { Text("输入文本、链接或 Wi-Fi 字符串") },
+            trailingIcon = {
+                if (content.isNotEmpty()) {
+                    IconButton(onClick = { content = "" }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "清空")
+                    }
+                }
+            },
+            maxLines = 4,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("qr_input_field")
+        )
+    }
+
+    @Composable
+    fun QrStyleCard() {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("码点颜色", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        colorOptions.forEach { c ->
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(c)
+                                    .border(
+                                        width = if (qrColor == c) 3.dp else 1.dp,
+                                        color = if (qrColor == c) MaterialTheme.colorScheme.primary else Color.LightGray,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { qrColor = c }
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("容错级别", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            ErrorCorrectionLevel.L to "L 7%",
+                            ErrorCorrectionLevel.M to "M 15%",
+                            ErrorCorrectionLevel.Q to "Q 25%",
+                            ErrorCorrectionLevel.H to "H 30%"
+                        ).forEach { (level, label) ->
+                            FilterChip(
+                                selected = ecLevel == level,
+                                onClick = { ecLevel = level },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             ToolTopAppBar(
@@ -122,216 +335,72 @@ fun QrGeneratorScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 560.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            val isLandscape = maxWidth > maxHeight && maxWidth >= 520.dp
+
+            if (isLandscape) {
+                val qrSize = (maxHeight - 76.dp).coerceIn(130.dp, 260.dp)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = false,
-                        onClick = { content = "https://www.example.com" },
-                        label = { Text("网址示例") }
-                    )
-                    FilterChip(
-                        selected = false,
-                        onClick = { content = "WIFI:T:WPA;S:MyWiFi;P:12345678;;" },
-                        label = { Text("Wi-Fi 码") }
-                    )
-                    FilterChip(
-                        selected = false,
-                        onClick = { content = "欢迎联系我：13800138000" },
-                        label = { Text("名片文本") }
-                    )
-                }
-
-                OutlinedTextField(
-                    value = content,
-                    onValueChange = { content = it },
-                    label = { Text("输入文本、链接或 Wi-Fi 字符串") },
-                    trailingIcon = {
-                        if (content.isNotEmpty()) {
-                            IconButton(onClick = { content = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "清空")
-                            }
-                        }
-                    },
-                    maxLines = 4,
-                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("qr_input_field")
-                )
-
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth(0.76f)
-                        .aspectRatio(1f),
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color.White,
-                    shadowElevation = 4.dp
-                ) {
-                    if (bitMatrix == null) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "输入内容后即时生成二维码",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.Gray
-                            )
-                        }
-                    } else {
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(20.dp)
-                                .testTag("qr_code_canvas")
-                        ) {
-                            val matrixWidth = bitMatrix.width
-                            val matrixHeight = bitMatrix.height
-                            val cellW = size.width / matrixWidth
-                            val cellH = size.height / matrixHeight
-                            for (y in 0 until matrixHeight) {
-                                for (x in 0 until matrixWidth) {
-                                    if (bitMatrix.get(x, y)) {
-                                        drawRect(
-                                            color = qrColor,
-                                            topLeft = Offset(x * cellW, y * cellH),
-                                            size = Size(cellW + 0.5f, cellH + 0.5f)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp
+                        .fillMaxSize()
+                        .widthIn(max = 940.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier
+                            .weight(0.85f)
+                            .fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
+                    ) {
+                        QrPreviewBox(
+                            modifier = Modifier
+                                .size(qrSize)
+                                .aspectRatio(1f)
+                        )
+                        QrExportRow(compact = true)
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1.15f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("码点颜色", style = MaterialTheme.typography.titleMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                colorOptions.forEach { c ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                            .background(c)
-                                            .border(
-                                                width = if (qrColor == c) 3.dp else 1.dp,
-                                                color = if (qrColor == c) MaterialTheme.colorScheme.primary else Color.LightGray,
-                                                shape = CircleShape
-                                            )
-                                            .clickable { qrColor = c }
-                                    )
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("容错级别", style = MaterialTheme.typography.labelMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(
-                                    ErrorCorrectionLevel.L to "L 7%",
-                                    ErrorCorrectionLevel.M to "M 15%",
-                                    ErrorCorrectionLevel.Q to "Q 25%",
-                                    ErrorCorrectionLevel.H to "H 30%"
-                                ).forEach { (level, label) ->
-                                    FilterChip(
-                                        selected = ecLevel == level,
-                                        onClick = { ecLevel = level },
-                                        label = { Text(label, style = MaterialTheme.typography.labelSmall) }
-                                    )
-                                }
-                            }
-                        }
+                        SampleChipsRow()
+                        QrInputField()
+                        QrStyleCard()
                     }
                 }
-
-                if (bitMatrix != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        FilledTonalButton(
-                            onClick = {
-                                val bmp = renderQrBitmap(bitMatrix, qrColor)
-                                val savedUri = ImageExportHelper.saveBitmapToGalleryOrUri(
-                                    context,
-                                    bmp,
-                                    "qr_code_${System.currentTimeMillis()}"
-                                )
-                                if (savedUri != null) {
-                                    scope.launch { snackbarHostState.showSnackbar("已保存高清二维码到相册 Pictures/LightToolbox") }
-                                } else {
-                                    createDocumentLauncher.launch("qr_code_${System.currentTimeMillis()}.png")
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
-                                .testTag("save_qr_button"),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("保存高清图")
-                        }
-
-                        Button(
-                            onClick = {
-                                val bmp = renderQrBitmap(bitMatrix, qrColor)
-                                ImageExportHelper.shareBitmap(
-                                    context,
-                                    bmp,
-                                    "qr_share",
-                                    "分享二维码"
-                                )
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
-                                .testTag("share_qr_button"),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(Icons.Rounded.Share, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("分享二维码")
-                        }
-                    }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 560.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    SampleChipsRow()
+                    QrInputField()
+                    QrPreviewBox(
+                        modifier = Modifier
+                            .fillMaxWidth(0.76f)
+                            .aspectRatio(1f)
+                    )
+                    QrStyleCard()
+                    QrExportRow(compact = false)
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
-                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }
