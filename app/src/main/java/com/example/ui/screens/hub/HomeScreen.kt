@@ -263,9 +263,9 @@ fun HomeScreen(
                         }
                         CategoryHubCard(
                             title = stringResource(R.string.section_games),
-                            subtitle = "Chrome 恐龙同款零网纯手势街机与益智合集，随时畅玩$extraNote",
+                            subtitle = "纯离线零网手势街机与益智合集，随时开局畅玩$extraNote",
                             countLabel = "${ToolboxCatalog.gameTools.size} 款小游戏",
-                            previewChips = listOf("像素恐龙", "2048 合体", "贪吃蛇", "打砖块", "经典扫雷"),
+                            previewChips = listOf("袋鼠酷跑", "2048 合体", "贪吃蛇", "打砖块", "经典扫雷"),
                             accentColor = AccentEmerald,
                             icon = Icons.Rounded.SportsEsports,
                             onClick = { onOpenCategory(ToolCategory.GAMES) },
@@ -357,7 +357,7 @@ fun HomeScreen(
                                     )
                                     Spacer(modifier = Modifier.size(4.dp))
                                     Text(
-                                        text = "试试搜索“恐龙”、“水平仪”、“房贷”或“二维码”",
+                                        text = "试试搜索“袋鼠”、“水平仪”、“房贷”或“二维码”",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

@@ -97,7 +97,7 @@ enum class ToolCategory(
         key = "games",
         title = "小游戏 · games",
         englishTag = "games",
-        description = "像素恐龙快跑、2048、贪吃蛇、扫雷等离线休闲解压游戏"
+        description = "袋鼠酷跑、2048、贪吃蛇、扫雷等离线休闲解压游戏"
     );
 
     companion object {
@@ -499,8 +499,8 @@ object ToolboxCatalog {
         // 小游戏 · games (8 offline mini-games)
         ToolSpec(
             id = ToolId.GAME_DINO_RUN,
-            title = "像素恐龙跑酷",
-            subtitle = "离线跳跃躲仙人掌翼龙",
+            title = "袋鼠酷跑",
+            subtitle = "离线跳跃俯冲躲路障飞鹰",
             category = ToolCategory.GAMES,
             icon = Icons.Rounded.DirectionsRun,
             tintColor = AccentEmerald,
@@ -527,7 +527,7 @@ object ToolboxCatalog {
         ToolSpec(
             id = ToolId.GAME_BRICK_BREAKER,
             title = "极速打砖块",
-            subtitle = "弹球连击消除彩色块",
+            subtitle = "像素砖块分裂多球闯障碍关",
             category = ToolCategory.GAMES,
             icon = Icons.Rounded.ViewModule,
             tintColor = AccentCoral,
