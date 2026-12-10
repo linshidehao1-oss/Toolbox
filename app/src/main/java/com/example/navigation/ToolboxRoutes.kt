@@ -12,4 +12,7 @@ object FavoritesRoute
 object ProfileRoute
 
 @Serializable
+data class CategoryRoute(val categoryKey: String)
+
+@Serializable
 data class ToolRoute(val toolId: String)

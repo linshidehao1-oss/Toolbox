@@ -23,6 +23,7 @@ class PreferencesRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val HAPTIC_ENABLED = booleanPreferencesKey("haptic_enabled")
+        val GAME_SCORES = stringPreferencesKey("game_high_scores")
     }
 
     private val defaultFavorites = setOf(
@@ -52,6 +53,10 @@ class PreferencesRepository(private val context: Context) {
 
     val hapticEnabled: Flow<Boolean> = context.toolboxDataStore.data.map { prefs ->
         prefs[Keys.HAPTIC_ENABLED] ?: true
+    }
+
+    val gameHighScores: Flow<Map<String, Int>> = context.toolboxDataStore.data.map { prefs ->
+        parseScoresMap(prefs[Keys.GAME_SCORES].orEmpty())
     }
 
     suspend fun toggleFavorite(toolKey: String) {
@@ -93,5 +98,42 @@ class PreferencesRepository(private val context: Context) {
         context.toolboxDataStore.edit { prefs ->
             prefs[Keys.HAPTIC_ENABLED] = enabled
         }
+    }
+
+    suspend fun updateGameHighScore(gameKey: String, score: Int, lowerIsBetter: Boolean = false) {
+        if (score <= 0) return
+        context.toolboxDataStore.edit { prefs ->
+            val map = parseScoresMap(prefs[Keys.GAME_SCORES].orEmpty()).toMutableMap()
+            val prev = map[gameKey]
+            val shouldUpdate = if (prev == null) {
+                true
+            } else if (lowerIsBetter) {
+                score < prev
+            } else {
+                score > prev
+            }
+            if (shouldUpdate) {
+                map[gameKey] = score
+                prefs[Keys.GAME_SCORES] = map.entries.joinToString(";") { "${it.key}=${it.value}" }
+            }
+        }
+    }
+
+    suspend fun clearGameScores() {
+        context.toolboxDataStore.edit { prefs ->
+            prefs.remove(Keys.GAME_SCORES)
+        }
+    }
+
+    private fun parseScoresMap(raw: String): Map<String, Int> {
+        if (raw.isBlank()) return emptyMap()
+        return raw.split(";")
+            .mapNotNull { entry ->
+                val parts = entry.split("=", limit = 2)
+                val key = parts.getOrNull(0)?.trim().orEmpty()
+                val value = parts.getOrNull(1)?.trim()?.toIntOrNull()
+                if (key.isNotEmpty() && value != null) key to value else null
+            }
+            .toMap()
     }
 }

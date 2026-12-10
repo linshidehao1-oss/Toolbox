@@ -59,6 +59,7 @@ abstract class ToolboxDatabase : RoomDatabase() {
                     "toolbox.db"
                 )
                     .addMigrations(MIGRATION_1_2)
+                    .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
             }

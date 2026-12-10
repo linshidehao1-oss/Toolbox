@@ -12,30 +12,39 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.CurrencyYen
 import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.ExposurePlus1
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Scoreboard
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewCarousel
+import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,9 +69,40 @@ import com.example.ui.theme.AccentVioletSoft
 import com.example.ui.theme.BrandIndigo
 import com.example.ui.theme.BrandIndigoContainer
 
-enum class ToolCategory {
-    EFFICIENCY,
-    QUICK_TOOLS
+enum class ToolCategory(
+    val key: String,
+    val title: String,
+    val englishTag: String,
+    val description: String
+) {
+    EFFICIENCY(
+        key = "efficiency",
+        title = "效率 · efficiency",
+        englishTag = "efficiency",
+        description = "计算器、番茄专注、待办、文本与图像处理等高效工具"
+    ),
+    LIFE(
+        key = "life",
+        title = "生活 · life",
+        englishTag = "life",
+        description = "数日子、房贷比价分账、水平仪、指南针与助眠放松"
+    ),
+    QUICK_TOOLS(
+        key = "tools",
+        title = "小工具 · tools",
+        englishTag = "tools",
+        description = "计数器、二维码、大写金额、随机密码与取色板等便携工具"
+    ),
+    GAMES(
+        key = "games",
+        title = "小游戏 · games",
+        englishTag = "games",
+        description = "像素恐龙快跑、2048、贪吃蛇、扫雷等离线休闲解压游戏"
+    );
+
+    companion object {
+        fun fromKey(key: String): ToolCategory = entries.find { it.key == key } ?: EFFICIENCY
+    }
 }
 
 enum class ToolId(val key: String) {
@@ -101,7 +141,15 @@ enum class ToolId(val key: String) {
     COLOR_PICKER("color_picker"),
     SCREEN_TESTER("screen_tester"),
     MORSE_SOS("morse_sos"),
-    REACTION_TIMER("reaction_timer");
+    REACTION_TIMER("reaction_timer"),
+    GAME_DINO_RUN("game_dino_run"),
+    GAME_SNAKE("game_snake"),
+    GAME_2048("game_2048"),
+    GAME_BRICK_BREAKER("game_brick_breaker"),
+    GAME_FLAPPY_HOP("game_flappy_hop"),
+    GAME_MINESWEEPER("game_minesweeper"),
+    GAME_WHACK_A_MOLE("game_whack_a_mole"),
+    GAME_MEMORY_SIMON("game_memory_simon");
 
     companion object {
         fun fromKey(key: String): ToolId? = entries.find { it.key == key }
@@ -120,12 +168,12 @@ data class ToolSpec(
 
 object ToolboxCatalog {
     val allTools: List<ToolSpec> = listOf(
-        // 效率 · efficiency
+        // 生活 · life
         ToolSpec(
             id = ToolId.DECISION_WHEEL,
             title = "帮我做决定",
             subtitle = "自定义转盘与方案",
-            category = ToolCategory.EFFICIENCY,
+            category = ToolCategory.LIFE,
             icon = Icons.Rounded.Casino,
             tintColor = AccentViolet,
             badgeBgColor = AccentVioletSoft
@@ -152,7 +200,7 @@ object ToolboxCatalog {
             id = ToolId.SCOREBOARD,
             title = "计分板",
             subtitle = "比赛计时与局分档",
-            category = ToolCategory.EFFICIENCY,
+            category = ToolCategory.LIFE,
             icon = Icons.Rounded.Scoreboard,
             tintColor = AccentCoral,
             badgeBgColor = AccentCoralSoft
@@ -161,7 +209,7 @@ object ToolboxCatalog {
             id = ToolId.DAYS_COUNTER,
             title = "数日子",
             subtitle = "重要日子正数倒数",
-            category = ToolCategory.EFFICIENCY,
+            category = ToolCategory.LIFE,
             icon = Icons.Rounded.Event,
             tintColor = AccentRose,
             badgeBgColor = AccentRoseSoft
@@ -179,7 +227,7 @@ object ToolboxCatalog {
             id = ToolId.FILL_LIGHT,
             title = "补光灯",
             subtitle = "色温调节与夜灯模式",
-            category = ToolCategory.EFFICIENCY,
+            category = ToolCategory.LIFE,
             icon = Icons.Rounded.FlashlightOn,
             tintColor = AccentAmber,
             badgeBgColor = AccentAmberSoft
@@ -206,7 +254,7 @@ object ToolboxCatalog {
             id = ToolId.PRICE_COMPARE,
             title = "商品比价",
             subtitle = "满减套装算单价",
-            category = ToolCategory.EFFICIENCY,
+            category = ToolCategory.LIFE,
             icon = Icons.Rounded.ShoppingBag,
             tintColor = AccentRose,
             badgeBgColor = AccentRoseSoft
@@ -224,7 +272,7 @@ object ToolboxCatalog {
             id = ToolId.LED_MARQUEE,
             title = "手持弹幕",
             subtitle = "全屏滚屏应援灯牌",
-            category = ToolCategory.EFFICIENCY,
+            category = ToolCategory.LIFE,
             icon = Icons.Rounded.ViewCarousel,
             tintColor = AccentSky,
             badgeBgColor = AccentSkySoft
@@ -233,7 +281,7 @@ object ToolboxCatalog {
             id = ToolId.SPIRIT_LEVEL,
             title = "水平仪",
             subtitle = "双轴气泡倾角校准",
-            category = ToolCategory.EFFICIENCY,
+            category = ToolCategory.LIFE,
             icon = Icons.Rounded.Tune,
             tintColor = AccentEmerald,
             badgeBgColor = AccentEmeraldSoft
@@ -242,7 +290,7 @@ object ToolboxCatalog {
             id = ToolId.COMPASS,
             title = "指南针",
             subtitle = "实时方位罗盘度数",
-            category = ToolCategory.EFFICIENCY,
+            category = ToolCategory.LIFE,
             icon = Icons.Rounded.Explore,
             tintColor = AccentCoral,
             badgeBgColor = AccentCoralSoft
@@ -251,7 +299,7 @@ object ToolboxCatalog {
             id = ToolId.SOUND_METER,
             title = "分贝仪",
             subtitle = "环境噪音实时监测",
-            category = ToolCategory.EFFICIENCY,
+            category = ToolCategory.LIFE,
             icon = Icons.Rounded.GraphicEq,
             tintColor = BrandIndigo,
             badgeBgColor = BrandIndigoContainer
@@ -260,7 +308,7 @@ object ToolboxCatalog {
             id = ToolId.RULER,
             title = "屏幕尺",
             subtitle = "实体直尺与量角器",
-            category = ToolCategory.EFFICIENCY,
+            category = ToolCategory.LIFE,
             icon = Icons.Rounded.Straighten,
             tintColor = AccentAmber,
             badgeBgColor = AccentAmberSoft
@@ -269,7 +317,7 @@ object ToolboxCatalog {
             id = ToolId.LOAN_CALC,
             title = "房贷计算",
             subtitle = "等额本息与本金月供",
-            category = ToolCategory.EFFICIENCY,
+            category = ToolCategory.LIFE,
             icon = Icons.Rounded.AccountBalance,
             tintColor = AccentSlate,
             badgeBgColor = AccentSlateSoft
@@ -278,7 +326,7 @@ object ToolboxCatalog {
             id = ToolId.SPLIT_BILL,
             title = "AA 分账",
             subtitle = "聚餐垫付最少转账算",
-            category = ToolCategory.EFFICIENCY,
+            category = ToolCategory.LIFE,
             icon = Icons.Rounded.ReceiptLong,
             tintColor = AccentOrange,
             badgeBgColor = AccentOrangeSoft
@@ -287,7 +335,7 @@ object ToolboxCatalog {
             id = ToolId.METRONOME,
             title = "节拍器",
             subtitle = "BPM测速与强弱拍音",
-            category = ToolCategory.EFFICIENCY,
+            category = ToolCategory.LIFE,
             icon = Icons.Rounded.MusicNote,
             tintColor = AccentViolet,
             badgeBgColor = AccentVioletSoft
@@ -305,7 +353,7 @@ object ToolboxCatalog {
             id = ToolId.BREATHING,
             title = "正念呼吸",
             subtitle = "4-7-8助眠与盒式放松",
-            category = ToolCategory.EFFICIENCY,
+            category = ToolCategory.LIFE,
             icon = Icons.Rounded.SelfImprovement,
             tintColor = AccentEmerald,
             badgeBgColor = AccentEmeraldSoft
@@ -446,11 +494,94 @@ object ToolboxCatalog {
             icon = Icons.Rounded.Bolt,
             tintColor = AccentEmerald,
             badgeBgColor = AccentEmeraldSoft
+        ),
+
+        // 小游戏 · games (8 offline mini-games)
+        ToolSpec(
+            id = ToolId.GAME_DINO_RUN,
+            title = "像素恐龙跑酷",
+            subtitle = "离线跳跃躲仙人掌翼龙",
+            category = ToolCategory.GAMES,
+            icon = Icons.Rounded.DirectionsRun,
+            tintColor = AccentEmerald,
+            badgeBgColor = AccentEmeraldSoft
+        ),
+        ToolSpec(
+            id = ToolId.GAME_2048,
+            title = "2048 合体",
+            subtitle = "滑动方块冲击更高分",
+            category = ToolCategory.GAMES,
+            icon = Icons.Rounded.GridView,
+            tintColor = AccentAmber,
+            badgeBgColor = AccentAmberSoft
+        ),
+        ToolSpec(
+            id = ToolId.GAME_SNAKE,
+            title = "霓虹贪吃蛇",
+            subtitle = "手势控向吃果闯高分",
+            category = ToolCategory.GAMES,
+            icon = Icons.Rounded.Route,
+            tintColor = AccentCyan,
+            badgeBgColor = AccentCyanSoft
+        ),
+        ToolSpec(
+            id = ToolId.GAME_BRICK_BREAKER,
+            title = "极速打砖块",
+            subtitle = "弹球连击消除彩色块",
+            category = ToolCategory.GAMES,
+            icon = Icons.Rounded.ViewModule,
+            tintColor = AccentCoral,
+            badgeBgColor = AccentCoralSoft
+        ),
+        ToolSpec(
+            id = ToolId.GAME_FLAPPY_HOP,
+            title = "飞跃管道",
+            subtitle = "轻触振翅穿越重重管道",
+            category = ToolCategory.GAMES,
+            icon = Icons.Rounded.FlightTakeoff,
+            tintColor = AccentSky,
+            badgeBgColor = AccentSkySoft
+        ),
+        ToolSpec(
+            id = ToolId.GAME_MINESWEEPER,
+            title = "经典扫雷",
+            subtitle = "三种难度极速推理排雷",
+            category = ToolCategory.GAMES,
+            icon = Icons.Rounded.Flag,
+            tintColor = AccentRose,
+            badgeBgColor = AccentRoseSoft
+        ),
+        ToolSpec(
+            id = ToolId.GAME_WHACK_A_MOLE,
+            title = "极速打地鼠",
+            subtitle = "30秒手速连击解压战",
+            category = ToolCategory.GAMES,
+            icon = Icons.Rounded.TouchApp,
+            tintColor = AccentOrange,
+            badgeBgColor = AccentOrangeSoft
+        ),
+        ToolSpec(
+            id = ToolId.GAME_MEMORY_SIMON,
+            title = "色彩记忆闪",
+            subtitle = "听声辨色挑战瞬时记忆",
+            category = ToolCategory.GAMES,
+            icon = Icons.Rounded.Psychology,
+            tintColor = AccentViolet,
+            badgeBgColor = AccentVioletSoft
         )
     )
 
     val efficiencyTools: List<ToolSpec> = allTools.filter { it.category == ToolCategory.EFFICIENCY }
+    val lifeTools: List<ToolSpec> = allTools.filter { it.category == ToolCategory.LIFE }
     val quickTools: List<ToolSpec> = allTools.filter { it.category == ToolCategory.QUICK_TOOLS }
+    val gameTools: List<ToolSpec> = allTools.filter { it.category == ToolCategory.GAMES }
+
+    fun toolsForCategory(category: ToolCategory): List<ToolSpec> = when (category) {
+        ToolCategory.EFFICIENCY -> efficiencyTools
+        ToolCategory.LIFE -> lifeTools
+        ToolCategory.QUICK_TOOLS -> quickTools
+        ToolCategory.GAMES -> gameTools
+    }
 
     fun findById(toolId: ToolId): ToolSpec = allTools.first { it.id == toolId }
     fun findByKey(key: String): ToolSpec? = ToolId.fromKey(key)?.let { findById(it) }

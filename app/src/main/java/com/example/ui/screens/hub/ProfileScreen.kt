@@ -87,9 +87,9 @@ fun ProfileScreen(
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
-            title = { Text("清空本地工具数据？") },
+            title = { Text("清空本地工具与游戏数据？") },
             text = {
-                Text("将清除本地保存的计算记录、自定义转盘、提词台本、比赛局分、倒数日、计数器、待办事项与专注统计，并恢复初始默认示例数据。此操作不可撤销。")
+                Text("将清除本地保存的计算记录、自定义转盘、提词台本、比赛局分、倒数日、计数器、待办事项、专注统计与小游戏最高纪录，并恢复初始默认示例数据。此操作不可撤销。")
             },
             confirmButton = {
                 TextButton(
@@ -153,7 +153,7 @@ fun ProfileScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "内置 ${ToolboxCatalog.allTools.size} 款工具 · 数据全部本地 SQLite 存储",
+                                text = "内置 ${ToolboxCatalog.allTools.size - ToolboxCatalog.gameTools.size} 款工具 · ${ToolboxCatalog.gameTools.size} 款小游戏 · 数据全部本地存储",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

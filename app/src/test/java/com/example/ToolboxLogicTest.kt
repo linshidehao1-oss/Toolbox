@@ -1,6 +1,7 @@
 package com.example
 
 import androidx.compose.ui.graphics.Color
+import com.example.model.ToolCategory
 import com.example.model.ToolboxCatalog
 import com.example.ui.screens.tools.efficiency.BitWidth
 import com.example.ui.screens.tools.efficiency.CompareDimension
@@ -20,6 +21,12 @@ import com.example.ui.screens.tools.efficiency.formatCountdownSeconds
 import com.example.ui.screens.tools.efficiency.formatStopwatchMillis
 import com.example.ui.screens.tools.efficiency.formatValueInRadix
 import com.example.ui.screens.tools.efficiency.parseRadixInput
+import com.example.ui.screens.tools.games.MineCell
+import com.example.ui.screens.tools.games.SwipeDir2048
+import com.example.ui.screens.tools.games.applySwipe2048
+import com.example.ui.screens.tools.games.generateMinefield
+import com.example.ui.screens.tools.games.hasMovesRemaining2048
+import com.example.ui.screens.tools.games.revealMineCell
 import com.example.ui.screens.tools.quick.calculateContrastRatio
 import com.example.ui.screens.tools.quick.convertRmbToUppercase
 import com.example.ui.screens.tools.quick.decodeFromMorse
@@ -89,10 +96,16 @@ class ToolboxLogicTest {
     }
 
     @Test
-    fun catalog_hasAll36Tools() {
-        assertEquals(36, ToolboxCatalog.allTools.size)
-        assertEquals(26, ToolboxCatalog.efficiencyTools.size)
+    fun catalog_hasAll44ToolsAcross4Categories() {
+        assertEquals(44, ToolboxCatalog.allTools.size)
+        assertEquals(12, ToolboxCatalog.efficiencyTools.size)
+        assertEquals(14, ToolboxCatalog.lifeTools.size)
         assertEquals(10, ToolboxCatalog.quickTools.size)
+        assertEquals(8, ToolboxCatalog.gameTools.size)
+        assertEquals(ToolCategory.LIFE, ToolCategory.fromKey("life"))
+        assertEquals(ToolCategory.GAMES, ToolCategory.fromKey("games"))
+        assertEquals(14, ToolboxCatalog.toolsForCategory(ToolCategory.LIFE).size)
+        assertEquals(8, ToolboxCatalog.toolsForCategory(ToolCategory.GAMES).size)
     }
 
     @Test
@@ -171,5 +184,49 @@ class ToolboxLogicTest {
 
         assertEquals("01:05.34", formatStopwatchMillis(65_340L))
         assertEquals("03:00", formatCountdownSeconds(180_000L))
+    }
+
+    @Test
+    fun game2048_mergesAndDetectsMovesCorrectly() {
+        val rowBoard = listOf(
+            2, 2, 4, 4,
+            0, 0, 0, 0,
+            0, 0, 0, 0,
+            0, 0, 0, 0
+        )
+        val swipeLeft = applySwipe2048(rowBoard, SwipeDir2048.LEFT)
+        assertTrue(swipeLeft.moved)
+        assertEquals(12, swipeLeft.scoreGained)
+        assertEquals(listOf(4, 8, 0, 0), swipeLeft.board.subList(0, 4))
+
+        val deadBoard = listOf(
+            2, 4, 2, 4,
+            4, 2, 4, 2,
+            2, 4, 2, 4,
+            4, 2, 4, 2
+        )
+        assertFalse(hasMovesRemaining2048(deadBoard))
+    }
+
+    @Test
+    fun minesweeper_safeStartAndFloodRevealWork() {
+        val board = generateMinefield(gridSize = 9, mineCount = 10, safeIndex = 40, random = kotlin.random.Random(42))
+        assertEquals(81, board.size)
+        assertEquals(10, board.count { it.isMine })
+        assertFalse(board[40].isMine)
+
+        val step1 = revealMineCell(board, gridSize = 9, index = 40)
+        assertFalse(step1.hitMine)
+        assertTrue(step1.board[40].isRevealed)
+
+        // Small deterministic win check on 3x3 with 1 mine at index 0
+        val tinyBoard = listOf(
+            MineCell(isMine = true), MineCell(adjacentMines = 1), MineCell(adjacentMines = 0),
+            MineCell(adjacentMines = 1), MineCell(adjacentMines = 1), MineCell(adjacentMines = 0),
+            MineCell(adjacentMines = 0), MineCell(adjacentMines = 0), MineCell(adjacentMines = 0)
+        )
+        val clearStep = revealMineCell(tinyBoard, gridSize = 3, index = 8)
+        assertFalse(clearStep.hitMine)
+        assertTrue(clearStep.won)
     }
 }

@@ -30,7 +30,8 @@ data class ToolboxUiState(
     val recentKeys: List<String> = emptyList(),
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
-    val hapticEnabled: Boolean = true
+    val hapticEnabled: Boolean = true,
+    val gameHighScores: Map<String, Int> = emptyMap()
 ) {
     val favoriteTools: List<ToolSpec>
         get() = ToolboxCatalog.allTools.filter { it.id.key in favoriteKeys }
@@ -69,7 +70,8 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
         prefsRepository.recentToolIds,
         prefsRepository.themeMode,
         prefsRepository.dynamicColor,
-        prefsRepository.hapticEnabled
+        prefsRepository.hapticEnabled,
+        prefsRepository.gameHighScores
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         ToolboxUiState(
@@ -78,7 +80,8 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
             recentKeys = values[2] as List<String>,
             themeMode = values[3] as ThemeMode,
             dynamicColor = values[4] as Boolean,
-            hapticEnabled = values[5] as Boolean
+            hapticEnabled = values[5] as Boolean,
+            gameHighScores = values[6] as Map<String, Int>
         )
     }.stateIn(
         scope = viewModelScope,
@@ -268,11 +271,18 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { localRepo.clearCompletedTodos() }
     }
 
+    fun recordGameScore(gameKey: String, score: Int, lowerIsBetter: Boolean = false) {
+        viewModelScope.launch {
+            prefsRepository.updateGameHighScore(gameKey, score, lowerIsBetter)
+        }
+    }
+
     // Clear all local database records
     fun resetAllLocalData() {
         viewModelScope.launch {
             localRepo.resetAllLocalData()
             prefsRepository.clearRecents()
+            prefsRepository.clearGameScores()
         }
     }
 }

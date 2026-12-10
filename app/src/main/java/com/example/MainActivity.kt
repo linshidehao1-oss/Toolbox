@@ -54,12 +54,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.example.model.ToolCategory
 import com.example.model.ToolId
 import com.example.model.ToolSpec
+import com.example.navigation.CategoryRoute
 import com.example.navigation.FavoritesRoute
 import com.example.navigation.HomeRoute
 import com.example.navigation.ProfileRoute
 import com.example.navigation.ToolRoute
+import com.example.ui.screens.hub.CategoryDetailScreen
 import com.example.ui.screens.hub.FavoritesScreen
 import com.example.ui.screens.hub.HomeScreen
 import com.example.ui.screens.hub.ProfileScreen
@@ -89,6 +92,14 @@ import com.example.ui.screens.tools.efficiency.TextCardScreen
 import com.example.ui.screens.tools.efficiency.TextToolsScreen
 import com.example.ui.screens.tools.efficiency.TodoListScreen
 import com.example.ui.screens.tools.efficiency.UnitConverterScreen
+import com.example.ui.screens.tools.games.BrickBreakerGameScreen
+import com.example.ui.screens.tools.games.DinoRunGameScreen
+import com.example.ui.screens.tools.games.FlappyHopGameScreen
+import com.example.ui.screens.tools.games.Game2048Screen
+import com.example.ui.screens.tools.games.MemorySimonGameScreen
+import com.example.ui.screens.tools.games.MinesweeperGameScreen
+import com.example.ui.screens.tools.games.SnakeGameScreen
+import com.example.ui.screens.tools.games.WhackAMoleGameScreen
 import com.example.ui.screens.tools.quick.ColorPickerScreen
 import com.example.ui.screens.tools.quick.CounterScreen
 import com.example.ui.screens.tools.quick.DateCalculatorScreen
@@ -296,9 +307,47 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                         HomeScreen(
                             uiState = uiState,
                             onSearchQueryChange = viewModel::updateSearchQuery,
+                            onOpenCategory = { cat -> navController.navigate(CategoryRoute(cat.key)) },
                             onOpenTool = ::openTool,
                             onToggleFavorite = ::toggleFavoriteWithFeedback,
                             onOpenSettings = { navigateToTab(ProfileRoute) }
+                        )
+                    }
+
+                    composable<CategoryRoute>(
+                        enterTransition = {
+                            slideIntoContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                animationSpec = tween(220, easing = FastOutSlowInEasing)
+                            ) + fadeIn(animationSpec = tween(180))
+                        },
+                        exitTransition = {
+                            slideOutOfContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                animationSpec = tween(200, easing = FastOutSlowInEasing)
+                            ) + fadeOut(animationSpec = tween(150))
+                        },
+                        popEnterTransition = {
+                            slideIntoContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                animationSpec = tween(220, easing = FastOutSlowInEasing)
+                            ) + fadeIn(animationSpec = tween(180))
+                        },
+                        popExitTransition = {
+                            slideOutOfContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                animationSpec = tween(220, easing = FastOutSlowInEasing)
+                            ) + fadeOut(animationSpec = tween(150))
+                        }
+                    ) { backStackEntry ->
+                        val route = backStackEntry.toRoute<CategoryRoute>()
+                        val category = ToolCategory.fromKey(route.categoryKey)
+                        CategoryDetailScreen(
+                            category = category,
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onOpenTool = ::openTool,
+                            onToggleFavorite = ::toggleFavoriteWithFeedback
                         )
                     }
 
@@ -600,6 +649,70 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                                 onToggleFavorite = onFav
                             )
                             ToolId.REACTION_TIMER -> ReactionTimerScreen(
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.GAME_DINO_RUN -> DinoRunGameScreen(
+                                bestScore = uiState.gameHighScores[toolId.key] ?: 0,
+                                onSaveBestScore = { s -> viewModel.recordGameScore(toolId.key, s) },
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.GAME_2048 -> Game2048Screen(
+                                bestScore = uiState.gameHighScores[toolId.key] ?: 0,
+                                onSaveBestScore = { s -> viewModel.recordGameScore(toolId.key, s) },
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.GAME_SNAKE -> SnakeGameScreen(
+                                bestScore = uiState.gameHighScores[toolId.key] ?: 0,
+                                onSaveBestScore = { s -> viewModel.recordGameScore(toolId.key, s) },
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.GAME_BRICK_BREAKER -> BrickBreakerGameScreen(
+                                bestScore = uiState.gameHighScores[toolId.key] ?: 0,
+                                onSaveBestScore = { s -> viewModel.recordGameScore(toolId.key, s) },
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.GAME_FLAPPY_HOP -> FlappyHopGameScreen(
+                                bestScore = uiState.gameHighScores[toolId.key] ?: 0,
+                                onSaveBestScore = { s -> viewModel.recordGameScore(toolId.key, s) },
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.GAME_MINESWEEPER -> MinesweeperGameScreen(
+                                bestTimeSec = uiState.gameHighScores[toolId.key] ?: 0,
+                                onSaveBestTimeSec = { sec -> viewModel.recordGameScore(toolId.key, sec, lowerIsBetter = true) },
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.GAME_WHACK_A_MOLE -> WhackAMoleGameScreen(
+                                bestScore = uiState.gameHighScores[toolId.key] ?: 0,
+                                onSaveBestScore = { s -> viewModel.recordGameScore(toolId.key, s) },
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.GAME_MEMORY_SIMON -> MemorySimonGameScreen(
+                                bestRound = uiState.gameHighScores[toolId.key] ?: 0,
+                                onSaveBestRound = { r -> viewModel.recordGameScore(toolId.key, r) },
                                 isFavorite = isFav,
                                 hapticEnabled = uiState.hapticEnabled,
                                 onBack = onBack,

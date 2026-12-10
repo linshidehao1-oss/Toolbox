@@ -4,8 +4,10 @@
     <string name="tab_favorites">常用</string>
     <string name="tab_profile">我的</string>
     <string name="section_efficiency">效率 · efficiency</string>
+    <string name="section_life">生活 · life</string>
     <string name="section_tools">小工具 · tools</string>
-    <string name="search_placeholder">搜索工具名称或功能…</string>
+    <string name="section_games">小游戏 · games</string>
+    <string name="search_placeholder">搜索工具或小游戏…</string>
     <string name="cd_settings">设置</string>
     <string name="cd_back">返回</string>
     <string name="cd_favorite">收藏到常用</string>
