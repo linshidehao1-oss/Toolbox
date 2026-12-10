@@ -96,16 +96,16 @@ class ToolboxLogicTest {
     }
 
     @Test
-    fun catalog_hasAll44ToolsAcross4Categories() {
-        assertEquals(44, ToolboxCatalog.allTools.size)
+    fun catalog_hasAll46ToolsAcross4Categories() {
+        assertEquals(46, ToolboxCatalog.allTools.size)
         assertEquals(12, ToolboxCatalog.efficiencyTools.size)
         assertEquals(14, ToolboxCatalog.lifeTools.size)
         assertEquals(10, ToolboxCatalog.quickTools.size)
-        assertEquals(8, ToolboxCatalog.gameTools.size)
+        assertEquals(10, ToolboxCatalog.gameTools.size)
         assertEquals(ToolCategory.LIFE, ToolCategory.fromKey("life"))
         assertEquals(ToolCategory.GAMES, ToolCategory.fromKey("games"))
         assertEquals(14, ToolboxCatalog.toolsForCategory(ToolCategory.LIFE).size)
-        assertEquals(8, ToolboxCatalog.toolsForCategory(ToolCategory.GAMES).size)
+        assertEquals(10, ToolboxCatalog.toolsForCategory(ToolCategory.GAMES).size)
     }
 
     @Test

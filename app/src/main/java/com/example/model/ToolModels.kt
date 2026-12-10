@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.ExposurePlus1
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.FlightTakeoff
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Scoreboard
@@ -149,7 +151,9 @@ enum class ToolId(val key: String) {
     GAME_FLAPPY_HOP("game_flappy_hop"),
     GAME_MINESWEEPER("game_minesweeper"),
     GAME_WHACK_A_MOLE("game_whack_a_mole"),
-    GAME_MEMORY_SIMON("game_memory_simon");
+    GAME_MEMORY_SIMON("game_memory_simon"),
+    GAME_TETRIS("game_tetris"),
+    GAME_SPACE_SHOOTER("game_space_shooter");
 
     companion object {
         fun fromKey(key: String): ToolId? = entries.find { it.key == key }
@@ -496,7 +500,7 @@ object ToolboxCatalog {
             badgeBgColor = AccentEmeraldSoft
         ),
 
-        // 小游戏 · games (8 offline mini-games)
+        // 小游戏 · games (10 offline mini-games)
         ToolSpec(
             id = ToolId.GAME_DINO_RUN,
             title = "袋鼠酷跑",
@@ -568,6 +572,24 @@ object ToolboxCatalog {
             icon = Icons.Rounded.Psychology,
             tintColor = AccentViolet,
             badgeBgColor = AccentVioletSoft
+        ),
+        ToolSpec(
+            id = ToolId.GAME_TETRIS,
+            title = "像素俄罗斯",
+            subtitle = "全手势旋转直落消行挑战",
+            category = ToolCategory.GAMES,
+            icon = Icons.Rounded.Extension,
+            tintColor = AccentCyan,
+            badgeBgColor = AccentCyanSoft
+        ),
+        ToolSpec(
+            id = ToolId.GAME_SPACE_SHOOTER,
+            title = "星际战机",
+            subtitle = "滑控穿梭躲弹幕升级火力",
+            category = ToolCategory.GAMES,
+            icon = Icons.Rounded.RocketLaunch,
+            tintColor = AccentSky,
+            badgeBgColor = AccentSkySoft
         )
     )
 

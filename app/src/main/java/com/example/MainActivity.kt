@@ -99,6 +99,8 @@ import com.example.ui.screens.tools.games.Game2048Screen
 import com.example.ui.screens.tools.games.MemorySimonGameScreen
 import com.example.ui.screens.tools.games.MinesweeperGameScreen
 import com.example.ui.screens.tools.games.SnakeGameScreen
+import com.example.ui.screens.tools.games.SpaceShooterGameScreen
+import com.example.ui.screens.tools.games.TetrisGameScreen
 import com.example.ui.screens.tools.games.WhackAMoleGameScreen
 import com.example.ui.screens.tools.quick.ColorPickerScreen
 import com.example.ui.screens.tools.quick.CounterScreen
@@ -713,6 +715,22 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                             ToolId.GAME_MEMORY_SIMON -> MemorySimonGameScreen(
                                 bestRound = uiState.gameHighScores[toolId.key] ?: 0,
                                 onSaveBestRound = { r -> viewModel.recordGameScore(toolId.key, r) },
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.GAME_TETRIS -> TetrisGameScreen(
+                                bestScore = uiState.gameHighScores[toolId.key] ?: 0,
+                                onSaveBestScore = { s -> viewModel.recordGameScore(toolId.key, s) },
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.GAME_SPACE_SHOOTER -> SpaceShooterGameScreen(
+                                bestScore = uiState.gameHighScores[toolId.key] ?: 0,
+                                onSaveBestScore = { s -> viewModel.recordGameScore(toolId.key, s) },
                                 isFavorite = isFav,
                                 hapticEnabled = uiState.hapticEnabled,
                                 onBack = onBack,

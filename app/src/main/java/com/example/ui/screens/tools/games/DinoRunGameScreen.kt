@@ -120,7 +120,21 @@ fun DinoRunGameScreen(
     }
     var worldLogicalWidth by remember { mutableFloatStateOf(300f) }
     var gameOverAtMs by remember { mutableLongStateOf(0L) }
+    var speedBannerUntilMs by remember { mutableLongStateOf(0L) }
+    var clockNowMs by remember { mutableLongStateOf(0L) }
     var landscapeHintDismissed by remember { mutableStateOf(false) }
+
+    fun speedForScore(s: Int): Float {
+        val tier = s / 100
+        return when {
+            tier <= 10 -> 155f + tier * 17f            // 0..1000: 155 -> 325
+            tier <= 30 -> 325f + (tier - 10) * 11f     // 1100..3000: 336 -> 545
+            tier <= 60 -> 545f + (tier - 30) * 7f      // 3100..6000: 552 -> 755
+            else -> (755f + (tier - 60) * 4.5f).coerceAtMost(980f) // 6100..11000: 759.5 -> 980
+        }
+    }
+
+    fun jumpSnapForSpeed(speed: Float): Float = (1f + (speed - 155f) / 850f).coerceIn(1f, 1.65f)
 
     fun resetAndStart(withJump: Boolean = true) {
         runnerY = 0f
@@ -128,6 +142,7 @@ fun DinoRunGameScreen(
         isDucking = false
         distanceAcc = 0f
         score = 0
+        speedBannerUntilMs = 0L
         obstacles = emptyList()
         playState = RunnerPlayState.RUNNING
     }
@@ -156,14 +171,22 @@ fun DinoRunGameScreen(
             val nowNanos = withFrameNanos { it }
             val dt = ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.036f)
             lastNanos = nowNanos
+            val nowElapsed = SystemClock.elapsedRealtime()
+            clockNowMs = nowElapsed
 
-            // Clear speed step-up every 100 points
+            // Continuous step-up every 100 points all the way past 10,000+
+            val currentSpeed = speedForScore(score)
             val speedTier = score / 100
-            val speed = (168f + speedTier * 22f).coerceAtMost(388f)
-            distanceAcc += speed * dt
-            val newScore = (distanceAcc / 13f).toInt()
+            val airScale = jumpSnapForSpeed(currentSpeed)
+
+            distanceAcc += currentSpeed * dt
+            val newScore = (distanceAcc / 15f).toInt()
             if (newScore != score) {
+                val oldTier = score / 100
                 score = newScore
+                if (newScore / 100 > oldTier) {
+                    speedBannerUntilMs = nowElapsed + 1100L
+                }
                 if (score > localBest) {
                     localBest = score
                     onSaveBestScore(score)
@@ -171,14 +194,14 @@ fun DinoRunGameScreen(
             }
 
             strideAcc += dt
-            val strideInterval = (0.095f - speedTier * 0.005f).coerceAtLeast(0.055f)
+            val strideInterval = (0.095f - speedTier * 0.002f).coerceAtLeast(0.045f)
             if (strideAcc >= strideInterval) {
                 strideAcc = 0f
                 legPhase = (legPhase + 1) % 2
             }
 
-            // Jump & fast-fall physics (peak jump ~82 units -> total kangaroo top 130 units above ground)
-            val gravity = if (isDucking) -3400f else -2050f
+            // Peak height stays constant at ~82 units while jump duration tightens cleanly at higher speeds
+            val gravity = if (isDucking) -3600f * airScale * airScale else -2050f * airScale * airScale
             runnerY += velocityY * dt
             velocityY += gravity * dt
             if (runnerY <= 0f) {
@@ -187,15 +210,15 @@ fun DinoRunGameScreen(
             }
 
             clouds = clouds.map { c ->
-                val nx = c.x - (0.042f * dt)
+                val nx = c.x - ((0.038f + speedTier * 0.002f).coerceAtMost(0.18f) * dt)
                 if (nx < -0.15f) c.copy(x = 1.12f, yRatio = Random.nextFloat() * 0.22f + 0.16f) else c.copy(x = nx)
             }
 
-            val moved = obstacles.map { it.copy(x = it.x - speed * dt) }.filter { it.x + it.width > -30f }
+            val moved = obstacles.map { it.copy(x = it.x - currentSpeed * dt) }.filter { it.x + it.width > -30f }
             val rightmostX = moved.maxOfOrNull { it.x + it.width } ?: 0f
-            val minGap = (135f + speed * 0.34f)
+            val minGap = (132f + currentSpeed * 0.42f)
             val spawnAnchor = maxOf(worldLogicalWidth, 260f)
-            val updatedObstacles = if (moved.isEmpty() || (spawnAnchor - rightmostX) > minGap + Random.nextFloat() * 90f) {
+            val updatedObstacles = if (moved.isEmpty() || (spawnAnchor - rightmostX) > minGap + Random.nextFloat() * 95f) {
                 val spawnFlying = score >= 60 && Random.nextFloat() < 0.34f
                 val spawnObs = if (spawnFlying) {
                     // Mid-height (28f) overlaps standing kangaroo (top 45f) -> hits if running upright,
@@ -266,6 +289,7 @@ fun DinoRunGameScreen(
     }
 
     val speedTier = score / 100
+    val currentSpeedMultiplier = speedForScore(score) / 155f
 
     Scaffold(
         topBar = {
@@ -340,7 +364,7 @@ fun DinoRunGameScreen(
                                     RunnerPlayState.RUNNING -> {
                                         if (runnerY <= 2f) {
                                             isDucking = false
-                                            velocityY = 580f
+                                            velocityY = 580f * jumpSnapForSpeed(speedForScore(score))
                                             if (currentHapticEnabled) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             }
@@ -361,12 +385,14 @@ fun DinoRunGameScreen(
                                             duckTriggered = true
                                             isDucking = true
                                             if (runnerY > 0f) {
-                                                velocityY = minOf(velocityY, -820f)
+                                                velocityY = minOf(velocityY, -880f * jumpSnapForSpeed(speedForScore(score)))
                                             }
                                         } else if (dy < -duckThreshold && duckTriggered) {
                                             duckTriggered = false
                                             isDucking = false
-                                            if (runnerY <= 2f) velocityY = 580f
+                                            if (runnerY <= 2f) {
+                                                velocityY = 580f * jumpSnapForSpeed(speedForScore(score))
+                                            }
                                         }
                                     }
                                 }
@@ -411,6 +437,20 @@ fun DinoRunGameScreen(
                                 size = Size(cloud.widthUnits * unitScale * 0.72f, 9f * unitScale * 0.6f),
                                 cornerRadius = CornerRadius(5f * unitScale, 5f * unitScale)
                             )
+                        }
+
+                        // Subtle horizontal speed streaks when running fast (score >= 200)
+                        if (speedTier >= 2 && playState == RunnerPlayState.RUNNING) {
+                            val streakCount = (speedTier / 2).coerceIn(1, 5)
+                            for (i in 0 until streakCount) {
+                                val sy = groundY * (0.28f + i * 0.13f)
+                                val sx = size.width - (((distanceAcc * 1.4f * unitScale) + i * 190f) % (size.width + 140f))
+                                drawRect(
+                                    color = AccentAmber.copy(alpha = 0.14f),
+                                    topLeft = Offset(sx, sy),
+                                    size = Size(26f * unitScale, 1.5f * unitScale)
+                                )
+                            }
                         }
 
                         // Ground plane & scrolling outback pebbles
@@ -498,15 +538,18 @@ fun DinoRunGameScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFF94A3B8)
                             )
-                            if (speedTier > 0) {
-                                Text(
-                                    text = "SPEED x${"%.1f".format(1f + speedTier * 0.13f)}",
-                                    fontFamily = JetBrainsMonoFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = AccentAmber
-                                )
-                            }
+                            val speedBoostActive = clockNowMs < speedBannerUntilMs
+                            Text(
+                                text = if (speedBoostActive) {
+                                    "提速! x${"%.1f".format(currentSpeedMultiplier)}"
+                                } else {
+                                    "SPEED x${"%.1f".format(currentSpeedMultiplier)}"
+                                },
+                                fontFamily = JetBrainsMonoFamily,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (speedBoostActive) FontWeight.Bold else FontWeight.Medium,
+                                color = if (speedBoostActive) AccentCoral else AccentAmber.copy(alpha = 0.85f)
+                            )
                         }
 
                         Column(horizontalAlignment = Alignment.End) {
