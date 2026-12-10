@@ -1,19 +1,27 @@
 package com.example.ui.screens.tools.games
 
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -55,6 +63,8 @@ import kotlin.random.Random
 
 private enum class DinoPlayState { READY, RUNNING, GAME_OVER }
 
+// All obstacle & physics coordinates live in resolution-independent logical units
+// (standing dino height = 52 units, standing dino width = 44 units)
 private data class DinoObstacle(
     val x: Float,
     val width: Float,
@@ -64,7 +74,7 @@ private data class DinoObstacle(
     val variant: Int
 )
 
-private data class DinoCloud(val x: Float, val yRatio: Float, val width: Float)
+private data class DinoCloud(val x: Float, val yRatio: Float, val widthUnits: Float)
 
 @Composable
 fun DinoRunGameScreen(
@@ -90,18 +100,19 @@ fun DinoRunGameScreen(
     var clouds by remember {
         mutableStateOf(
             listOf(
-                DinoCloud(0.25f, 0.22f, 54f),
-                DinoCloud(0.68f, 0.34f, 68f),
-                DinoCloud(1.05f, 0.18f, 48f)
+                DinoCloud(0.22f, 0.24f, 44f),
+                DinoCloud(0.64f, 0.36f, 56f),
+                DinoCloud(1.06f, 0.18f, 38f)
             )
         )
     }
-    var worldWidth by remember { mutableFloatStateOf(1000f) }
+    var worldLogicalWidth by remember { mutableFloatStateOf(260f) }
     var gameOverAtMs by remember { mutableLongStateOf(0L) }
+    var landscapeHintDismissed by remember { mutableStateOf(false) }
 
     fun resetAndStart(withJump: Boolean = true) {
         dinoY = 0f
-        velocityY = if (withJump) 790f else 0f
+        velocityY = if (withJump) 635f else 0f
         isDucking = false
         distanceAcc = 0f
         score = 0
@@ -127,14 +138,17 @@ fun DinoRunGameScreen(
         if (playState != DinoPlayState.RUNNING) return@LaunchedEffect
         var lastNanos = withFrameNanos { it }
         var strideAcc = 0f
+        val dinoLeftLogical = 22f
+
         while (playState == DinoPlayState.RUNNING) {
             val nowNanos = withFrameNanos { it }
             val dt = ((nowNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.036f)
             lastNanos = nowNanos
 
-            val speed = (410f + (score / 7f)).coerceAtMost(900f)
+            // Consistent logical speed (~160..340 logical units/s) across portrait/landscape & any DPI
+            val speed = (165f + (score * 0.22f)).coerceAtMost(345f)
             distanceAcc += speed * dt
-            val newScore = (distanceAcc / 26f).toInt()
+            val newScore = (distanceAcc / 13f).toInt()
             if (newScore != score) {
                 score = newScore
                 if (score > localBest) {
@@ -149,8 +163,8 @@ fun DinoRunGameScreen(
                 legPhase = (legPhase + 1) % 2
             }
 
-            // Smooth jump & fast-fall gravity
-            val gravity = if (isDucking) -3600f else -2250f
+            // Jump & fast-fall gravity in logical units (peak height ~98 units)
+            val gravity = if (isDucking) -3200f else -2060f
             dinoY += velocityY * dt
             velocityY += gravity * dt
             if (dinoY <= 0f) {
@@ -160,20 +174,21 @@ fun DinoRunGameScreen(
 
             clouds = clouds.map { c ->
                 val nx = c.x - (0.045f * dt)
-                if (nx < -0.15f) c.copy(x = 1.12f, yRatio = Random.nextFloat() * 0.25f + 0.14f) else c.copy(x = nx)
+                if (nx < -0.15f) c.copy(x = 1.12f, yRatio = Random.nextFloat() * 0.24f + 0.14f) else c.copy(x = nx)
             }
 
-            val moved = obstacles.map { it.copy(x = it.x - speed * dt) }.filter { it.x + it.width > -40f }
+            val moved = obstacles.map { it.copy(x = it.x - speed * dt) }.filter { it.x + it.width > -30f }
             val rightmostX = moved.maxOfOrNull { it.x + it.width } ?: 0f
-            val minGap = (255f + speed * 0.28f)
-            val updatedObstacles = if (moved.isEmpty() || (worldWidth - rightmostX) > minGap + Random.nextFloat() * 190f) {
-                val spawnBird = score >= 160 && Random.nextFloat() < 0.28f
+            val minGap = (125f + speed * 0.34f)
+            val spawnAnchor = maxOf(worldLogicalWidth, 240f)
+            val updatedObstacles = if (moved.isEmpty() || (spawnAnchor - rightmostX) > minGap + Random.nextFloat() * 85f) {
+                val spawnBird = score >= 140 && Random.nextFloat() < 0.28f
                 val spawnObs = if (spawnBird) {
-                    val birdY = listOf(18f, 52f, 92f).random()
+                    val birdY = listOf(16f, 44f, 76f).random()
                     DinoObstacle(
-                        x = worldWidth + 40f,
-                        width = 48f,
-                        height = 30f,
+                        x = spawnAnchor + 24f,
+                        width = 44f,
+                        height = 28f,
                         yFromGround = birdY,
                         isBird = true,
                         variant = 0
@@ -185,9 +200,9 @@ fun DinoRunGameScreen(
                         else -> Random.nextInt(1, 4)
                     }
                     DinoObstacle(
-                        x = worldWidth + 40f,
-                        width = 22f * count + 6f,
-                        height = if (count == 1) 46f else 54f,
+                        x = spawnAnchor + 24f,
+                        width = 20f * count + 6f,
+                        height = if (count == 1) 44f else 50f,
                         yFromGround = 0f,
                         isBird = false,
                         variant = count
@@ -198,10 +213,10 @@ fun DinoRunGameScreen(
             obstacles = updatedObstacles
 
             val duckingOnGround = isDucking && dinoY <= 2f
-            val dinoLeft = 64f + 8f
-            val dinoW = if (duckingOnGround) 56f else 36f
-            val dinoH = if (duckingOnGround) 28f else 50f
-            val dinoRight = dinoLeft + dinoW - 6f
+            val dinoHitLeft = dinoLeftLogical + 8f
+            val dinoW = if (duckingOnGround) 56f else 34f
+            val dinoH = if (duckingOnGround) 28f else 48f
+            val dinoRight = dinoHitLeft + dinoW - 6f
             val dinoBottom = dinoY + 4f
             val dinoTop = dinoY + dinoH - 4f
 
@@ -210,7 +225,7 @@ fun DinoRunGameScreen(
                 val obsRight = obs.x + obs.width - 5f
                 val obsBottom = obs.yFromGround + 3f
                 val obsTop = obs.yFromGround + obs.height - 3f
-                dinoRight > obsLeft && dinoLeft < obsRight && dinoTop > obsBottom && dinoBottom < obsTop
+                dinoRight > obsLeft && dinoHitLeft < obsRight && dinoTop > obsBottom && dinoBottom < obsTop
             }
 
             if (hit) {
@@ -235,18 +250,25 @@ fun DinoRunGameScreen(
             )
         }
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
+            val isPortrait = maxHeight > maxWidth
+            LaunchedEffect(isPortrait) {
+                if (!isPortrait) {
+                    landscapeHintDismissed = true
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 760.dp)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .widthIn(max = 920.dp)
+                    .padding(horizontal = 16.dp, vertical = if (isPortrait) 14.dp else 8.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isPortrait) 12.dp else 8.dp)
             ) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -257,7 +279,7 @@ fun DinoRunGameScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                            .padding(horizontal = 18.dp, vertical = if (isPortrait) 12.dp else 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -301,7 +323,6 @@ fun DinoRunGameScreen(
                     shape = RoundedCornerShape(22.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.75f))
                 ) {
-                    // Instant zero-latency gesture surface: jumps on press-down, ducks on downward drag
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -311,6 +332,7 @@ fun DinoRunGameScreen(
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     down.consume()
+                                    landscapeHintDismissed = true
                                     val startY = down.position.y
 
                                     when (currentPlayState) {
@@ -331,7 +353,7 @@ fun DinoRunGameScreen(
                                         DinoPlayState.RUNNING -> {
                                             if (dinoY <= 2f) {
                                                 isDucking = false
-                                                velocityY = 790f
+                                                velocityY = 635f
                                                 if (currentHapticEnabled) {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 }
@@ -352,12 +374,12 @@ fun DinoRunGameScreen(
                                                 duckTriggered = true
                                                 isDucking = true
                                                 if (dinoY > 0f) {
-                                                    velocityY = minOf(velocityY, -920f)
+                                                    velocityY = minOf(velocityY, -820f)
                                                 }
                                             } else if (dy < -duckThreshold && duckTriggered) {
                                                 duckTriggered = false
                                                 isDucking = false
-                                                if (dinoY <= 2f) velocityY = 790f
+                                                if (dinoY <= 2f) velocityY = 635f
                                             }
                                         }
                                     }
@@ -370,59 +392,84 @@ fun DinoRunGameScreen(
                                 .fillMaxSize()
                                 .testTag("dino_canvas")
                         ) {
-                            worldWidth = size.width
+                            // Dynamic resolution-aware scale so Dino & obstacles are large and crisp
+                            // in both portrait (~68-78dp tall) and landscape (~55-65dp tall).
+                            val landscapeLayout = size.width > size.height
+                            val maxClearanceUnits = 152f
+                            val groundRatio = if (landscapeLayout) 0.80f else 0.64f
+                            val groundY = size.height * groundRatio
+                            val unitScale = if (landscapeLayout) {
+                                (groundY / maxClearanceUnits).coerceIn(1.35f * density, 2.25f * density)
+                            } else {
+                                (size.width / 235f).coerceIn(1.45f * density, 2.35f * density)
+                            }
+                            worldLogicalWidth = size.width / unitScale
+
                             drawRect(color = skyColor)
 
-                            val groundY = size.height * 0.78f
+                            // Subtle sand/ground tint beneath horizon so portrait lower region feels grounded
+                            drawRect(
+                                color = fgColor.copy(alpha = if (isNight) 0.05f else 0.035f),
+                                topLeft = Offset(0f, groundY),
+                                size = Size(size.width, size.height - groundY)
+                            )
+
                             clouds.forEach { cloud ->
                                 drawRoundRect(
                                     color = fgColor.copy(alpha = 0.14f),
                                     topLeft = Offset(cloud.x * size.width, groundY * cloud.yRatio),
-                                    size = Size(cloud.width, 16f),
-                                    cornerRadius = CornerRadius(8f, 8f)
+                                    size = Size(cloud.widthUnits * unitScale * 0.65f, 9f * unitScale * 0.55f),
+                                    cornerRadius = CornerRadius(6f * unitScale, 6f * unitScale)
                                 )
                             }
 
+                            // Horizon line & scrolling ground pebbles
                             drawLine(
-                                color = fgColor.copy(alpha = 0.55f),
+                                color = fgColor.copy(alpha = 0.58f),
                                 start = Offset(0f, groundY),
                                 end = Offset(size.width, groundY),
-                                strokeWidth = 3f
+                                strokeWidth = (1.5f * unitScale).coerceAtLeast(3f)
                             )
-                            val scrollOffset = (distanceAcc % 48f)
-                            var px = -scrollOffset
+                            val pebbleSpacingPx = 28f * unitScale
+                            val scrollOffsetPx = ((distanceAcc * unitScale) % pebbleSpacingPx)
+                            var px = -scrollOffsetPx
                             var idx = 0
                             while (px < size.width) {
-                                val pw = if (idx % 2 == 0) 10f else 4f
-                                val py = groundY + if (idx % 3 == 0) 10f else 18f
-                                drawRect(fgColor.copy(alpha = 0.35f), Offset(px, py), Size(pw, 3f))
-                                px += 48f
+                                val pw = (if (idx % 2 == 0) 7f else 3f) * unitScale
+                                val py = groundY + (if (idx % 3 == 0) 6f else 12f) * unitScale
+                                val ph = (1.6f * unitScale).coerceAtLeast(3f)
+                                drawRect(fgColor.copy(alpha = 0.35f), Offset(px, py), Size(pw, ph))
+                                px += pebbleSpacingPx
                                 idx++
                             }
 
                             obstacles.forEach { obs ->
+                                val ox = obs.x * unitScale
                                 if (obs.isBird) {
                                     drawPixelBird(
-                                        x = obs.x,
-                                        y = groundY - obs.yFromGround - obs.height,
+                                        x = ox,
+                                        y = groundY - (obs.yFromGround + obs.height) * unitScale,
+                                        s = unitScale,
                                         flapUp = legPhase == 0,
                                         color = AccentCoral
                                     )
                                 } else {
                                     drawCactusCluster(
-                                        x = obs.x,
+                                        x = ox,
                                         groundY = groundY,
+                                        s = unitScale,
                                         count = obs.variant,
-                                        height = obs.height,
+                                        heightUnits = obs.height,
                                         color = accentCactus
                                     )
                                 }
                             }
 
                             drawPixelDino(
-                                left = 64f,
+                                left = 22f * unitScale,
                                 groundY = groundY,
-                                yAboveGround = dinoY,
+                                yAboveGroundUnits = dinoY,
+                                s = unitScale,
                                 isDucking = isDucking && dinoY <= 2f,
                                 legPhase = legPhase,
                                 isDead = playState == DinoPlayState.GAME_OVER,
@@ -431,11 +478,47 @@ fun DinoRunGameScreen(
                             )
                         }
 
+                        // Lightweight non-blocking portrait orientation hint (auto hides on touch or rotation)
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = isPortrait && !landscapeHintDismissed,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 14.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+                                shadowElevation = 1.dp,
+                                modifier = Modifier.testTag("dino_landscape_hint")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ScreenRotation,
+                                        contentDescription = "建议横屏",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "建议横屏体验更佳",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
                         if (playState != DinoPlayState.RUNNING) {
                             Surface(
                                 modifier = Modifier
                                     .align(Alignment.Center)
-                                    .padding(24.dp),
+                                    .padding(horizontal = 24.dp),
                                 shape = RoundedCornerShape(18.dp),
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
@@ -472,7 +555,8 @@ fun DinoRunGameScreen(
 private fun DrawScope.drawPixelDino(
     left: Float,
     groundY: Float,
-    yAboveGround: Float,
+    yAboveGroundUnits: Float,
+    s: Float,
     isDucking: Boolean,
     legPhase: Int,
     isDead: Boolean,
@@ -480,61 +564,63 @@ private fun DrawScope.drawPixelDino(
     eyeColor: Color
 ) {
     if (isDucking) {
-        val top = groundY - 30f
-        drawRect(bodyColor, Offset(left, top + 6f), Size(44f, 18f))
-        drawRect(bodyColor, Offset(left + 38f, top), Size(22f, 16f))
-        drawRect(eyeColor, Offset(left + 48f, top + 4f), Size(4f, 4f))
-        val l1 = if (legPhase == 0) 10f else 4f
-        val l2 = if (legPhase == 0) 4f else 10f
-        drawRect(bodyColor, Offset(left + 12f, top + 24f), Size(6f, l1))
-        drawRect(bodyColor, Offset(left + 26f, top + 24f), Size(6f, l2))
+        val top = groundY - 30f * s
+        drawRect(bodyColor, Offset(left, top + 6f * s), Size(44f * s, 18f * s))
+        drawRect(bodyColor, Offset(left + 38f * s, top), Size(22f * s, 16f * s))
+        drawRect(eyeColor, Offset(left + 48f * s, top + 4f * s), Size(4f * s, 4f * s))
+        val l1 = (if (legPhase == 0) 10f else 4f) * s
+        val l2 = (if (legPhase == 0) 4f else 10f) * s
+        drawRect(bodyColor, Offset(left + 12f * s, top + 24f * s), Size(6f * s, l1))
+        drawRect(bodyColor, Offset(left + 26f * s, top + 24f * s), Size(6f * s, l2))
     } else {
-        val top = groundY - yAboveGround - 52f
-        drawRect(bodyColor, Offset(left, top + 20f), Size(10f, 14f))
-        drawRect(bodyColor, Offset(left + 10f, top + 14f), Size(24f, 24f))
-        drawRect(bodyColor, Offset(left + 22f, top), Size(22f, 18f))
-        drawRect(bodyColor, Offset(left + 28f, top + 14f), Size(12f, 6f))
-        drawRect(bodyColor, Offset(left + 34f, top + 22f), Size(7f, 5f))
+        val top = groundY - (yAboveGroundUnits + 52f) * s
+        drawRect(bodyColor, Offset(left, top + 20f * s), Size(10f * s, 14f * s))
+        drawRect(bodyColor, Offset(left + 10f * s, top + 14f * s), Size(24f * s, 24f * s))
+        drawRect(bodyColor, Offset(left + 22f * s, top), Size(22f * s, 18f * s))
+        drawRect(bodyColor, Offset(left + 28f * s, top + 14f * s), Size(12f * s, 6f * s))
+        drawRect(bodyColor, Offset(left + 34f * s, top + 22f * s), Size(7f * s, 5f * s))
         if (isDead) {
-            drawRect(AccentCoral, Offset(left + 32f, top + 4f), Size(5f, 5f))
+            drawRect(AccentCoral, Offset(left + 32f * s, top + 4f * s), Size(5f * s, 5f * s))
         } else {
-            drawRect(eyeColor, Offset(left + 32f, top + 4f), Size(4f, 4f))
+            drawRect(eyeColor, Offset(left + 32f * s, top + 4f * s), Size(4f * s, 4f * s))
         }
-        val l1 = if (yAboveGround > 2f || legPhase == 0) 14f else 8f
-        val l2 = if (yAboveGround > 2f || legPhase == 1) 14f else 8f
-        drawRect(bodyColor, Offset(left + 13f, top + 38f), Size(6f, l1))
-        drawRect(bodyColor, Offset(left + 25f, top + 38f), Size(6f, l2))
+        val l1 = (if (yAboveGroundUnits > 2f || legPhase == 0) 14f else 8f) * s
+        val l2 = (if (yAboveGroundUnits > 2f || legPhase == 1) 14f else 8f) * s
+        drawRect(bodyColor, Offset(left + 13f * s, top + 38f * s), Size(6f * s, l1))
+        drawRect(bodyColor, Offset(left + 25f * s, top + 38f * s), Size(6f * s, l2))
     }
 }
 
 private fun DrawScope.drawCactusCluster(
     x: Float,
     groundY: Float,
+    s: Float,
     count: Int,
-    height: Float,
+    heightUnits: Float,
     color: Color
 ) {
     for (i in 0 until count) {
-        val cx = x + i * 22f + 6f
-        val stemH = if (i % 2 == 0) height else height * 0.82f
+        val cx = x + (i * 20f + 5f) * s
+        val stemH = (if (i % 2 == 0) heightUnits else heightUnits * 0.82f) * s
         val top = groundY - stemH
-        drawRect(color, Offset(cx, top), Size(10f, stemH))
-        drawRect(color, Offset(cx - 5f, top + 10f), Size(5f, 12f))
-        drawRect(color, Offset(cx + 10f, top + 15f), Size(5f, 11f))
+        drawRect(color, Offset(cx, top), Size(10f * s, stemH))
+        drawRect(color, Offset(cx - 5f * s, top + 10f * s), Size(5f * s, 12f * s))
+        drawRect(color, Offset(cx + 10f * s, top + 14f * s), Size(5f * s, 11f * s))
     }
 }
 
 private fun DrawScope.drawPixelBird(
     x: Float,
     y: Float,
+    s: Float,
     flapUp: Boolean,
     color: Color
 ) {
-    drawRect(color, Offset(x, y + 10f), Size(12f, 8f))
-    drawRect(color, Offset(x + 12f, y + 12f), Size(26f, 10f))
+    drawRect(color, Offset(x, y + 10f * s), Size(12f * s, 8f * s))
+    drawRect(color, Offset(x + 12f * s, y + 12f * s), Size(26f * s, 10f * s))
     if (flapUp) {
-        drawRect(color, Offset(x + 18f, y), Size(12f, 12f))
+        drawRect(color, Offset(x + 18f * s, y), Size(12f * s, 12f * s))
     } else {
-        drawRect(color, Offset(x + 18f, y + 22f), Size(12f, 10f))
+        drawRect(color, Offset(x + 18f * s, y + 20f * s), Size(12f * s, 10f * s))
     }
 }

@@ -1,8 +1,8 @@
 package com.example.ui.screens.tools.games
 
 import android.os.SystemClock
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -37,12 +37,21 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -53,19 +62,20 @@ import com.example.ui.theme.AccentCoral
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.JetBrainsMonoFamily
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
-private enum class MoleKind(val title: String, val badge: String) {
-    NORMAL("地鼠", "+10"),
-    GOLDEN("金鼠", "+30"),
-    BOMB("炸弹", "-20")
-}
+private enum class MoleKind { NORMAL, GOLDEN, BOMB }
 
 private data class HoleSlot(
     val kind: MoleKind? = null,
-    val expiresAtElapsedMs: Long = 0L,
-    val hitFlashMs: Long = 0L,
-    val lastFeedbackText: String = ""
+    val spawnedAtMs: Long = 0L,
+    val expiresAtMs: Long = 0L,
+    val hitKind: MoleKind? = null,
+    val hitAtMs: Long = 0L,
+    val popupUntilMs: Long = 0L,
+    val popupText: String = "",
+    val popupPositive: Boolean = true
 )
 
 private enum class WhackState { READY, RUNNING, FINISHED }
@@ -129,16 +139,18 @@ fun WhackAMoleGameScreen(
             MoleKind.NORMAL -> {
                 combo += 1
                 val pts = 10 * multiplier
-                pts to "+$pts"
+                val tag = if (combo >= 5) "+$pts (${combo}连!)" else "+$pts"
+                pts to tag
             }
             MoleKind.GOLDEN -> {
                 combo += 1
                 val pts = 30 * multiplier
-                pts to "+$pts"
+                val tag = if (combo >= 5) "+$pts 金鼠!" else "+$pts"
+                pts to tag
             }
             MoleKind.BOMB -> {
                 combo = 0
-                -20 to "-20"
+                -20 to "-20 踩雷!"
             }
         }
 
@@ -151,9 +163,11 @@ fun WhackAMoleGameScreen(
         val updated = holes.toMutableList()
         updated[index] = HoleSlot(
             kind = null,
-            expiresAtElapsedMs = 0L,
-            hitFlashMs = clockElapsedMs + 280L,
-            lastFeedbackText = feedback
+            hitKind = kind,
+            hitAtMs = clockElapsedMs,
+            popupUntilMs = clockElapsedMs + 480L,
+            popupText = feedback,
+            popupPositive = kind != MoleKind.BOMB
         )
         holes = updated
 
@@ -180,6 +194,7 @@ fun WhackAMoleGameScreen(
         if (state != WhackState.RUNNING || isPausedByLifecycle) return@LaunchedEffect
         var lastNanos = withFrameNanos { it }
         var nextSpawnAt = clockElapsedMs + 120L
+
         while (state == WhackState.RUNNING && !isPausedByLifecycle) {
             val nowNanos = withFrameNanos { it }
             val dt = ((nowNanos - lastNanos) / 1_000_000L).coerceIn(1L, 80L)
@@ -198,35 +213,40 @@ fun WhackAMoleGameScreen(
 
             var holesChanged = false
             val updated = holes.map { slot ->
-                val expired = slot.kind != null && clockElapsedMs >= slot.expiresAtElapsedMs
-                val flashExpired = slot.hitFlashMs != 0L && clockElapsedMs >= slot.hitFlashMs
-                if (expired || flashExpired) holesChanged = true
+                val expired = slot.kind != null && clockElapsedMs >= slot.expiresAtMs
+                val hitAnimExpired = slot.hitKind != null && (clockElapsedMs - slot.hitAtMs) >= 240L
+                val popupExpired = slot.popupUntilMs != 0L && clockElapsedMs >= slot.popupUntilMs
+                if (expired || hitAnimExpired || popupExpired) holesChanged = true
                 slot.copy(
                     kind = if (expired) null else slot.kind,
-                    hitFlashMs = if (flashExpired) 0L else slot.hitFlashMs,
-                    lastFeedbackText = if (flashExpired) "" else slot.lastFeedbackText
+                    hitKind = if (hitAnimExpired) null else slot.hitKind,
+                    popupUntilMs = if (popupExpired) 0L else slot.popupUntilMs,
+                    popupText = if (popupExpired) "" else slot.popupText
                 )
             }.toMutableList()
 
             val progress = 1f - (remainingMs / 30_000f)
             if (clockElapsedMs >= nextSpawnAt) {
-                val emptyIndices = updated.indices.filter { updated[it].kind == null }
+                val emptyIndices = updated.indices.filter {
+                    updated[it].kind == null && updated[it].hitKind == null
+                }
                 if (emptyIndices.isNotEmpty()) {
                     val pickIdx = emptyIndices.random()
                     val roll = Random.nextFloat()
                     val kind = when {
-                        roll < 0.16f -> MoleKind.GOLDEN
-                        roll < 0.30f -> MoleKind.BOMB
+                        roll < 0.17f -> MoleKind.GOLDEN
+                        roll < 0.31f -> MoleKind.BOMB
                         else -> MoleKind.NORMAL
                     }
-                    val stayDuration = (1150L - (progress * 480f).toLong()).coerceAtLeast(560L)
-                    updated[pickIdx] = HoleSlot(
+                    val stayDuration = (1180L - (progress * 470f).toLong()).coerceAtLeast(580L)
+                    updated[pickIdx] = updated[pickIdx].copy(
                         kind = kind,
-                        expiresAtElapsedMs = clockElapsedMs + stayDuration
+                        spawnedAtMs = clockElapsedMs,
+                        expiresAtMs = clockElapsedMs + stayDuration
                     )
                     holesChanged = true
                 }
-                val spawnInterval = (660L - (progress * 320f).toLong()).coerceAtLeast(300L)
+                val spawnInterval = (650L - (progress * 310f).toLong()).coerceAtLeast(300L)
                 nextSpawnAt = clockElapsedMs + spawnInterval
             }
 
@@ -330,6 +350,7 @@ fun WhackAMoleGameScreen(
                     }
                 }
 
+                // Turf Lawn Arena with 3x3 Burrow Holes
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -341,42 +362,50 @@ fun WhackAMoleGameScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(14.dp),
+                            .background(Color(0xFF1A2B20).copy(alpha = 0.08f))
+                            .padding(12.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
-                            modifier = Modifier.widthIn(max = 420.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            modifier = Modifier.widthIn(max = 440.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             for (row in 0 until 3) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     for (col in 0 until 3) {
                                         val idx = row * 3 + col
                                         val slot = holes[idx]
-                                        val targetBg = when (slot.kind) {
-                                            MoleKind.NORMAL -> AccentEmerald.copy(alpha = 0.2f)
-                                            MoleKind.GOLDEN -> AccentAmber.copy(alpha = 0.28f)
-                                            MoleKind.BOMB -> AccentCoral.copy(alpha = 0.24f)
-                                            null -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+
+                                        // Compute smooth emerge/retreat pop factor [0..1]
+                                        val emergeFraction = when {
+                                            slot.kind != null -> {
+                                                val age = (clockElapsedMs - slot.spawnedAtMs).toFloat()
+                                                val remain = (slot.expiresAtMs - clockElapsedMs).toFloat()
+                                                val rise = (age / 110f).coerceIn(0f, 1f)
+                                                val sink = (remain / 110f).coerceIn(0f, 1f)
+                                                minOf(rise, sink)
+                                            }
+                                            slot.hitKind != null -> {
+                                                val hitElapsed = (clockElapsedMs - slot.hitAtMs).toFloat()
+                                                (1f - (hitElapsed / 240f)).coerceIn(0f, 1f)
+                                            }
+                                            else -> 0f
                                         }
-                                        val bg by animateColorAsState(targetValue = targetBg, label = "hole_bg_$idx")
-                                        val borderColor = when (slot.kind) {
-                                            MoleKind.NORMAL -> AccentEmerald
-                                            MoleKind.GOLDEN -> AccentAmber
-                                            MoleKind.BOMB -> AccentCoral
-                                            null -> MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
-                                        }
+                                        val activeVisualKind = slot.kind ?: slot.hitKind
+                                        val isWhacked = slot.hitKind != null
+
+                                        val popupProgress = if (slot.popupUntilMs > clockElapsedMs && slot.popupText.isNotEmpty()) {
+                                            1f - ((slot.popupUntilMs - clockElapsedMs) / 480f).coerceIn(0f, 1f)
+                                        } else null
 
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .aspectRatio(1f)
                                                 .clip(RoundedCornerShape(20.dp))
-                                                .background(bg)
-                                                // Finger-down instant whack detection (zero release latency!)
                                                 .pointerInput(idx) {
                                                     awaitEachGesture {
                                                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -387,29 +416,32 @@ fun WhackAMoleGameScreen(
                                                 .testTag("whack_hole_$idx"),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            when (val k = slot.kind) {
-                                                MoleKind.NORMAL -> MoleVisual(k.title, k.badge, AccentEmerald)
-                                                MoleKind.GOLDEN -> MoleVisual(k.title, k.badge, AccentAmber)
-                                                MoleKind.BOMB -> MoleVisual(k.title, k.badge, AccentCoral)
-                                                null -> {
-                                                    if (slot.lastFeedbackText.isNotEmpty()) {
-                                                        Text(
-                                                            text = slot.lastFeedbackText,
-                                                            fontFamily = JetBrainsMonoFamily,
-                                                            style = MaterialTheme.typography.titleMedium,
-                                                            fontWeight = FontWeight.ExtraBold,
-                                                            color = if (slot.lastFeedbackText.startsWith("-")) AccentCoral else AccentEmerald
-                                                        )
-                                                    } else {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth(0.55f)
-                                                                .height(10.dp)
-                                                                .clip(CircleShape)
-                                                                .background(borderColor.copy(alpha = 0.35f))
-                                                        )
-                                                    }
-                                                }
+                                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                                drawMoleBurrow(
+                                                    kind = activeVisualKind,
+                                                    emerge = emergeFraction,
+                                                    isWhacked = isWhacked
+                                                )
+                                            }
+
+                                            // Floating rising score text (+10, +30 金鼠!, -20 踩雷!)
+                                            if (popupProgress != null) {
+                                                val floatAlpha = (1f - popupProgress * popupProgress).coerceIn(0f, 1f)
+                                                Text(
+                                                    text = slot.popupText,
+                                                    fontFamily = JetBrainsMonoFamily,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = (if (slot.popupPositive) AccentEmerald else AccentCoral).copy(alpha = floatAlpha),
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopCenter)
+                                                        .offset {
+                                                            IntOffset(
+                                                                x = 0,
+                                                                y = ((14.dp.toPx()) - (popupProgress * 22.dp.toPx())).roundToInt()
+                                                            )
+                                                        }
+                                                )
                                             }
                                         }
                                     }
@@ -444,7 +476,7 @@ fun WhackAMoleGameScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "按下即命中 · 金鼠 +30 · 避开炸弹 · 5 连击双倍",
+                                        text = "地鼠 +10 · 皇冠金鼠 +30 · 避开炸弹 · 5 连击双倍",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -458,37 +490,242 @@ fun WhackAMoleGameScreen(
     }
 }
 
-@Composable
-private fun MoleVisual(
-    label: String,
-    badge: String,
-    circleColor: Color
+private fun DrawScope.drawMoleBurrow(
+    kind: MoleKind?,
+    emerge: Float,
+    isWhacked: Boolean
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.56f)
-                .aspectRatio(1f)
-                .clip(CircleShape)
-                .background(circleColor),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = badge,
-                fontFamily = JetBrainsMonoFamily,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color.White
+    val w = size.width
+    val h = size.height
+
+    // Subtle grass patch card tint
+    drawRoundRect(
+        color = Color(0xFF2B8A3E).copy(alpha = 0.14f),
+        topLeft = Offset(0f, 0f),
+        size = Size(w, h),
+        cornerRadius = CornerRadius(w * 0.16f, w * 0.16f)
+    )
+
+    // Burrow pit opening (dark earth ellipse near lower half)
+    val holeW = w * 0.78f
+    val holeH = h * 0.28f
+    val holeLeft = (w - holeW) * 0.5f
+    val holeTop = h * 0.62f
+
+    // Dirt rim behind hole
+    drawOval(
+        color = Color(0xFF8C6239),
+        topLeft = Offset(holeLeft - w * 0.04f, holeTop - h * 0.03f),
+        size = Size(holeW + w * 0.08f, holeH + h * 0.08f)
+    )
+    // Deep burrow shadow
+    drawOval(
+        color = Color(0xFF23170E),
+        topLeft = Offset(holeLeft, holeTop),
+        size = Size(holeW, holeH)
+    )
+
+    // Clip above the middle of the burrow opening so mole emerges cleanly from inside the pit
+    val clipBottomY = holeTop + holeH * 0.55f
+    if (kind != null && emerge > 0.02f) {
+        clipRect(left = 0f, top = 0f, right = w, bottom = clipBottomY) {
+            val spriteW = w * 0.54f
+            val spriteH = h * 0.60f
+            val squashScaleY = if (isWhacked) 0.72f else 1f
+            val actualH = spriteH * squashScaleY
+            val fullyOutTop = clipBottomY - actualH + h * 0.05f
+            val hiddenTop = clipBottomY + h * 0.04f
+            val topY = hiddenTop + (fullyOutTop - hiddenTop) * emerge
+            val leftX = (w - spriteW) * 0.5f
+
+            when (kind) {
+                MoleKind.NORMAL -> drawCuteMole(
+                    left = leftX,
+                    top = topY,
+                    w = spriteW,
+                    h = actualH,
+                    furMain = Color(0xFF9C6644),
+                    furBelly = Color(0xFFE6CCB2),
+                    isGolden = false,
+                    isWhacked = isWhacked
+                )
+                MoleKind.GOLDEN -> drawCuteMole(
+                    left = leftX,
+                    top = topY,
+                    w = spriteW,
+                    h = actualH,
+                    furMain = AccentAmber,
+                    furBelly = Color(0xFFFFF3BF),
+                    isGolden = true,
+                    isWhacked = isWhacked
+                )
+                MoleKind.BOMB -> drawBombSprite(
+                    left = leftX,
+                    top = topY,
+                    w = spriteW,
+                    h = actualH,
+                    isWhacked = isWhacked
+                )
+            }
+        }
+    }
+
+    // Front earth lip overlapping mole's bottom edge to ground it inside the hole
+    val frontRimPath = Path().apply {
+        moveTo(holeLeft - w * 0.05f, clipBottomY)
+        quadraticTo(
+            w * 0.5f,
+            holeTop + holeH + h * 0.09f,
+            holeLeft + holeW + w * 0.05f,
+            clipBottomY
+        )
+        quadraticTo(
+            w * 0.5f,
+            clipBottomY + h * 0.04f,
+            holeLeft - w * 0.05f,
+            clipBottomY
+        )
+        close()
+    }
+    drawPath(frontRimPath, color = Color(0xFFA67B5B))
+
+    // Impact starburst flash on whack
+    if (isWhacked && emerge > 0.1f) {
+        val starColor = if (kind == MoleKind.BOMB) AccentCoral else Color(0xFFFFD43B)
+        val cx = w * 0.5f
+        val cy = h * 0.42f
+        val r = w * 0.22f * (1.25f - emerge * 0.35f)
+        for (i in 0 until 6) {
+            val angle = i * (Math.PI / 3.0)
+            val ex = cx + (r * kotlin.math.cos(angle)).toFloat()
+            val ey = cy + (r * kotlin.math.sin(angle)).toFloat()
+            drawLine(
+                color = starColor.copy(alpha = emerge),
+                start = Offset(cx + (r * 0.4f * kotlin.math.cos(angle)).toFloat(), cy + (r * 0.4f * kotlin.math.sin(angle)).toFloat()),
+                end = Offset(ex, ey),
+                strokeWidth = 4f,
+                cap = StrokeCap.Round
             )
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = circleColor
-        )
     }
+}
+
+private fun DrawScope.drawCuteMole(
+    left: Float,
+    top: Float,
+    w: Float,
+    h: Float,
+    furMain: Color,
+    furBelly: Color,
+    isGolden: Boolean,
+    isWhacked: Boolean
+) {
+    // Ears
+    drawCircle(furMain, radius = w * 0.14f, center = Offset(left + w * 0.20f, top + h * 0.20f))
+    drawCircle(furMain, radius = w * 0.14f, center = Offset(left + w * 0.80f, top + h * 0.20f))
+    drawCircle(Color(0xFFF4ACB7), radius = w * 0.07f, center = Offset(left + w * 0.20f, top + h * 0.20f))
+    drawCircle(Color(0xFFF4ACB7), radius = w * 0.07f, center = Offset(left + w * 0.80f, top + h * 0.20f))
+
+    // Main rounded mole head & torso
+    drawRoundRect(
+        color = furMain,
+        topLeft = Offset(left + w * 0.08f, top + h * 0.12f),
+        size = Size(w * 0.84f, h * 0.88f),
+        cornerRadius = CornerRadius(w * 0.42f, w * 0.42f)
+    )
+
+    // Muzzle / light belly patch
+    drawOval(
+        color = furBelly,
+        topLeft = Offset(left + w * 0.20f, top + h * 0.45f),
+        size = Size(w * 0.60f, h * 0.46f)
+    )
+
+    // Golden Crown on Golden Mole
+    if (isGolden) {
+        val crownPath = Path().apply {
+            val baseY = top + h * 0.14f
+            moveTo(left + w * 0.28f, baseY)
+            lineTo(left + w * 0.30f, top - h * 0.05f)
+            lineTo(left + w * 0.42f, top + h * 0.06f)
+            lineTo(left + w * 0.50f, top - h * 0.08f)
+            lineTo(left + w * 0.58f, top + h * 0.06f)
+            lineTo(left + w * 0.70f, top - h * 0.05f)
+            lineTo(left + w * 0.72f, baseY)
+            close()
+        }
+        drawPath(crownPath, color = Color(0xFFFFE066))
+    }
+
+    // Eyes (cute dark pupils, or dizzy X when whacked)
+    val eyeY = top + h * 0.36f
+    val leftEyeX = left + w * 0.34f
+    val rightEyeX = left + w * 0.66f
+    if (isWhacked) {
+        val d = w * 0.06f
+        for (ex in listOf(leftEyeX, rightEyeX)) {
+            drawLine(Color(0xFF1F1612), Offset(ex - d, eyeY - d), Offset(ex + d, eyeY + d), strokeWidth = 3.2f, cap = StrokeCap.Round)
+            drawLine(Color(0xFF1F1612), Offset(ex - d, eyeY + d), Offset(ex + d, eyeY - d), strokeWidth = 3.2f, cap = StrokeCap.Round)
+        }
+    } else {
+        drawCircle(Color(0xFF1E1612), radius = w * 0.075f, center = Offset(leftEyeX, eyeY))
+        drawCircle(Color(0xFF1E1612), radius = w * 0.075f, center = Offset(rightEyeX, eyeY))
+        drawCircle(Color.White, radius = w * 0.025f, center = Offset(leftEyeX - w * 0.02f, eyeY - h * 0.02f))
+        drawCircle(Color.White, radius = w * 0.025f, center = Offset(rightEyeX - w * 0.02f, eyeY - h * 0.02f))
+    }
+
+    // Pink nose & whiskers
+    drawOval(
+        color = Color(0xFFE64980),
+        topLeft = Offset(left + w * 0.41f, top + h * 0.48f),
+        size = Size(w * 0.18f, h * 0.11f)
+    )
+    val whiskerColor = Color(0xFF5C4033)
+    drawLine(whiskerColor, Offset(left + w * 0.12f, top + h * 0.52f), Offset(left + w * 0.28f, top + h * 0.54f), strokeWidth = 2f)
+    drawLine(whiskerColor, Offset(left + w * 0.72f, top + h * 0.54f), Offset(left + w * 0.88f, top + h * 0.52f), strokeWidth = 2f)
+
+    // Little paws gripping hole rim
+    drawCircle(furMain, radius = w * 0.09f, center = Offset(left + w * 0.22f, top + h * 0.84f))
+    drawCircle(furMain, radius = w * 0.09f, center = Offset(left + w * 0.78f, top + h * 0.84f))
+}
+
+private fun DrawScope.drawBombSprite(
+    left: Float,
+    top: Float,
+    w: Float,
+    h: Float,
+    isWhacked: Boolean
+) {
+    val bodyRadius = minOf(w, h) * 0.38f
+    val cx = left + w * 0.5f
+    val cy = top + h * 0.58f
+
+    // Fuse stem & spark
+    val fusePath = Path().apply {
+        moveTo(cx, cy - bodyRadius)
+        quadraticTo(cx + w * 0.14f, top + h * 0.10f, cx + w * 0.24f, top + h * 0.16f)
+    }
+    drawPath(fusePath, color = Color(0xFFADB5BD), style = Stroke(width = 4f, cap = StrokeCap.Round))
+    drawCircle(
+        color = if (isWhacked) AccentCoral else Color(0xFFFF6B6B),
+        radius = w * 0.09f,
+        center = Offset(cx + w * 0.25f, top + h * 0.16f)
+    )
+
+    // Bomb sphere
+    drawCircle(
+        color = if (isWhacked) AccentCoral else Color(0xFF212529),
+        radius = bodyRadius,
+        center = Offset(cx, cy)
+    )
+    // Specular glint
+    drawCircle(
+        color = Color.White.copy(alpha = 0.28f),
+        radius = bodyRadius * 0.24f,
+        center = Offset(cx - bodyRadius * 0.34f, cy - bodyRadius * 0.34f)
+    )
+    // Warning X badge on bomb
+    val d = bodyRadius * 0.32f
+    drawLine(AccentCoral, Offset(cx - d, cy - d), Offset(cx + d, cy + d), strokeWidth = 4.5f, cap = StrokeCap.Round)
+    drawLine(AccentCoral, Offset(cx - d, cy + d), Offset(cx + d, cy - d), strokeWidth = 4.5f, cap = StrokeCap.Round)
 }
