@@ -35,9 +35,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,6 +93,7 @@ fun DinoRunGameScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val gestureScope = rememberCoroutineScope()
 
     var playState by remember { mutableStateOf(RunnerPlayState.READY) }
     var score by remember { mutableIntStateOf(0) }
@@ -122,6 +127,7 @@ fun DinoRunGameScreen(
     var gameOverAtMs by remember { mutableLongStateOf(0L) }
     var speedBannerUntilMs by remember { mutableLongStateOf(0L) }
     var clockNowMs by remember { mutableLongStateOf(0L) }
+    var jumpBufferUntilMs by remember { mutableLongStateOf(0L) }
     var landscapeHintDismissed by remember { mutableStateOf(false) }
 
     fun speedForScore(s: Int): Float {
@@ -143,6 +149,7 @@ fun DinoRunGameScreen(
         distanceAcc = 0f
         score = 0
         speedBannerUntilMs = 0L
+        jumpBufferUntilMs = 0L
         obstacles = emptyList()
         playState = RunnerPlayState.RUNNING
     }
@@ -206,7 +213,15 @@ fun DinoRunGameScreen(
             velocityY += gravity * dt
             if (runnerY <= 0f) {
                 runnerY = 0f
-                velocityY = 0f
+                if (!isDucking && nowElapsed <= jumpBufferUntilMs) {
+                    jumpBufferUntilMs = 0L
+                    velocityY = 580f * airScale
+                    if (currentHapticEnabled) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                } else {
+                    velocityY = 0f
+                }
             }
 
             clouds = clouds.map { c ->
@@ -339,22 +354,24 @@ fun DinoRunGameScreen(
                         .fillMaxSize()
                         .clip(RoundedCornerShape(22.dp))
                         .pointerInput(Unit) {
-                            val duckThreshold = 10.dp.toPx()
-                            val upJumpThreshold = -10.dp.toPx()
+                            val duckThreshold = 7.dp.toPx()
+                            val upJumpThreshold = -6.dp.toPx()
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 down.consume()
                                 landscapeHintDismissed = true
                                 val startY = down.position.y
-                                val downTimeMs = SystemClock.elapsedRealtime()
 
                                 fun triggerJump() {
                                     if (runnerY <= 2f) {
                                         isDucking = false
+                                        jumpBufferUntilMs = 0L
                                         velocityY = 580f * jumpSnapForSpeed(speedForScore(score))
                                         if (currentHapticEnabled) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         }
+                                    } else {
+                                        jumpBufferUntilMs = SystemClock.elapsedRealtime() + 120L
                                     }
                                 }
 
@@ -381,45 +398,66 @@ fun DinoRunGameScreen(
 
                                 var decided = !gestureStartedWhileRunning
                                 var duckTriggered = false
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val active = event.changes.firstOrNull { it.id == down.id }
-                                    if (active == null || !active.pressed) break
-                                    active.consume()
+                                val pendingJumpJob: Job? = if (gestureStartedWhileRunning) {
+                                    gestureScope.launch {
+                                        delay(34L)
+                                        if (!decided && currentPlayState == RunnerPlayState.RUNNING) {
+                                            decided = true
+                                            triggerJump()
+                                        }
+                                    }
+                                } else {
+                                    null
+                                }
 
-                                    if (gestureStartedWhileRunning && currentPlayState == RunnerPlayState.RUNNING) {
-                                        val dy = active.position.y - startY
-                                        if (!decided) {
-                                            if (dy > duckThreshold) {
-                                                decided = true
-                                                duckTriggered = true
-                                                isDucking = true
-                                                if (runnerY > 0f) {
-                                                    velocityY = minOf(velocityY, -880f * jumpSnapForSpeed(speedForScore(score)))
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val active = event.changes.firstOrNull { it.id == down.id }
+                                        if (active == null || !active.pressed) break
+                                        active.consume()
+
+                                        if (gestureStartedWhileRunning && currentPlayState == RunnerPlayState.RUNNING) {
+                                            val dy = active.position.y - startY
+                                            if (!decided) {
+                                                if (dy > duckThreshold) {
+                                                    decided = true
+                                                    pendingJumpJob?.cancel()
+                                                    duckTriggered = true
+                                                    isDucking = true
+                                                    jumpBufferUntilMs = 0L
+                                                    if (runnerY > 0f) {
+                                                        velocityY = minOf(velocityY, -880f * jumpSnapForSpeed(speedForScore(score)))
+                                                    }
+                                                } else if (dy < upJumpThreshold) {
+                                                    decided = true
+                                                    pendingJumpJob?.cancel()
+                                                    triggerJump()
                                                 }
-                                            } else if (dy < upJumpThreshold || (SystemClock.elapsedRealtime() - downTimeMs) >= 85L) {
-                                                decided = true
-                                                triggerJump()
-                                            }
-                                        } else {
-                                            if (dy > duckThreshold * 1.4f && !duckTriggered) {
-                                                duckTriggered = true
-                                                isDucking = true
-                                                if (runnerY > 0f) {
-                                                    velocityY = minOf(velocityY, -880f * jumpSnapForSpeed(speedForScore(score)))
+                                            } else {
+                                                if (dy > duckThreshold * 1.6f && !duckTriggered) {
+                                                    duckTriggered = true
+                                                    isDucking = true
+                                                    jumpBufferUntilMs = 0L
+                                                    if (runnerY > 0f) {
+                                                        velocityY = minOf(velocityY, -880f * jumpSnapForSpeed(speedForScore(score)))
+                                                    }
+                                                } else if (dy < -duckThreshold && duckTriggered) {
+                                                    duckTriggered = false
+                                                    isDucking = false
+                                                    triggerJump()
                                                 }
-                                            } else if (dy < -duckThreshold && duckTriggered) {
-                                                duckTriggered = false
-                                                isDucking = false
-                                                triggerJump()
                                             }
                                         }
                                     }
+                                    pendingJumpJob?.cancel()
+                                    if (gestureStartedWhileRunning && !decided && currentPlayState == RunnerPlayState.RUNNING) {
+                                        triggerJump()
+                                    }
+                                } finally {
+                                    pendingJumpJob?.cancel()
+                                    isDucking = false
                                 }
-                                if (gestureStartedWhileRunning && !decided && currentPlayState == RunnerPlayState.RUNNING) {
-                                    triggerJump()
-                                }
-                                isDucking = false
                             }
                         }
                 ) {

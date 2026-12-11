@@ -1,5 +1,7 @@
 package com.example.ui.screens.tools.efficiency
 
+import android.app.Activity
+import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flip
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -63,12 +66,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.example.data.local.TeleprompterScriptEntity
 import com.example.ui.components.ToolTopAppBar
 import com.example.ui.theme.BrandIndigoLight
@@ -95,17 +102,24 @@ fun TeleprompterScreen(
     var fontSizeSp by rememberSaveable { mutableFloatStateOf(28f) }
     var mirrorMode by rememberSaveable { mutableStateOf(false) }
     var darkStudioMode by rememberSaveable { mutableStateOf(true) }
+    var isFullscreen by rememberSaveable { mutableStateOf(false) }
+    var showFullscreenControls by remember { mutableStateOf(true) }
     var showNewDialog by remember { mutableStateOf(false) }
     var newTitleInput by remember { mutableStateOf("") }
 
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
     val density = LocalDensity.current
     val view = LocalView.current
 
-    BackHandler(enabled = isEditing) {
-        isEditing = false
+    BackHandler(enabled = isFullscreen || isEditing) {
+        if (isFullscreen) {
+            isFullscreen = false
+        } else {
+            isEditing = false
+        }
     }
 
     LaunchedEffect(scripts) {
@@ -117,10 +131,26 @@ fun TeleprompterScreen(
         }
     }
 
-    DisposableEffect(isScrolling, view) {
+    DisposableEffect(isScrolling, isFullscreen, view) {
         val prev = view.keepScreenOn
-        if (isScrolling) view.keepScreenOn = true
+        if (isScrolling || isFullscreen) view.keepScreenOn = true
         onDispose { view.keepScreenOn = prev }
+    }
+
+    DisposableEffect(isFullscreen, view, context) {
+        val activity = generateSequence(context) { (it as? ContextWrapper)?.baseContext }
+            .filterIsInstance<Activity>()
+            .firstOrNull()
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
+        if (isFullscreen && controller != null) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     LaunchedEffect(isScrolling, scrollSpeed, isEditing) {
@@ -183,6 +213,42 @@ fun TeleprompterScreen(
         )
     }
 
+    if (isFullscreen) {
+        TeleprompterFullscreenView(
+            scriptTitle = scriptTitle,
+            scriptBody = scriptBody,
+            scrollState = scrollState,
+            fontSizeSp = fontSizeSp,
+            scrollSpeed = scrollSpeed,
+            mirrorMode = mirrorMode,
+            darkStudioMode = darkStudioMode,
+            isScrolling = isScrolling,
+            countdownSec = countdownSec,
+            showControls = showFullscreenControls,
+            onToggleControls = { showFullscreenControls = !showFullscreenControls },
+            onToggleMirror = { mirrorMode = !mirrorMode },
+            onToggleTheme = { darkStudioMode = !darkStudioMode },
+            onFontSizeChange = { fontSizeSp = it },
+            onScrollSpeedChange = { scrollSpeed = it },
+            onResetScroll = {
+                isScrolling = false
+                countdownSec = 0
+                scope.launch { scrollState.animateScrollTo(0) }
+            },
+            onTogglePlay = {
+                if (isScrolling) {
+                    isScrolling = false
+                    countdownSec = 0
+                } else {
+                    countdownSec = 3
+                    isScrolling = true
+                }
+            },
+            onExitFullscreen = { isFullscreen = false }
+        )
+        return
+    }
+
     Scaffold(
         topBar = {
             ToolTopAppBar(
@@ -192,6 +258,17 @@ fun TeleprompterScreen(
                 onBack = onBack,
                 onToggleFavorite = onToggleFavorite,
                 actions = {
+                    if (!isEditing) {
+                        IconButton(
+                            onClick = {
+                                showFullscreenControls = true
+                                isFullscreen = true
+                            },
+                            modifier = Modifier.testTag("teleprompter_fullscreen_button")
+                        ) {
+                            Icon(Icons.Rounded.Fullscreen, contentDescription = "全屏提词")
+                        }
+                    }
                     if (scripts.size > 1 && activeScriptId > 0L) {
                         IconButton(
                             onClick = {
@@ -391,6 +468,17 @@ fun TeleprompterScreen(
                                     selected = darkStudioMode,
                                     onClick = { darkStudioMode = !darkStudioMode },
                                     label = { Text(if (darkStudioMode) "黑底" else "白底") }
+                                )
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        isEditing = false
+                                        showFullscreenControls = true
+                                        isFullscreen = true
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.Fullscreen, contentDescription = null) },
+                                    label = { Text("全屏") },
+                                    modifier = Modifier.testTag("teleprompter_fullscreen_chip")
                                 )
                                 FilterChip(
                                     selected = false,
