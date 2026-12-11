@@ -101,6 +101,7 @@ fun WhackAMoleGameScreen(
     var clockElapsedMs by remember { mutableLongStateOf(0L) }
     var isPausedByLifecycle by remember { mutableStateOf(false) }
     var finishedAtMs by remember { mutableLongStateOf(0L) }
+    var endedByBomb by remember { mutableStateOf(false) }
 
     fun startGame() {
         holes = List(9) { HoleSlot() }
@@ -108,6 +109,7 @@ fun WhackAMoleGameScreen(
         combo = 0
         remainingMs = 30_000L
         clockElapsedMs = 0L
+        endedByBomb = false
         state = WhackState.RUNNING
     }
 
@@ -133,8 +135,27 @@ fun WhackAMoleGameScreen(
 
         val slot = holes[index]
         val kind = slot.kind ?: return
-        val multiplier = if (combo >= 5) 2 else 1
+        if (kind == MoleKind.BOMB) {
+            combo = 0
+            endedByBomb = true
+            finishedAtMs = SystemClock.elapsedRealtime()
+            val updated = holes.toMutableList()
+            updated[index] = HoleSlot(
+                kind = null,
+                hitKind = MoleKind.BOMB,
+                hitAtMs = clockElapsedMs,
+                popupUntilMs = clockElapsedMs + 600L,
+                popupText = "踩到炸弹!",
+                popupPositive = false
+            )
+            holes = updated
+            state = WhackState.FINISHED
+            if (score > 0) onSaveBestScore(score)
+            if (currentHapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            return
+        }
 
+        val multiplier = if (combo >= 5) 2 else 1
         val (delta, feedback) = when (kind) {
             MoleKind.NORMAL -> {
                 combo += 1
@@ -148,10 +169,7 @@ fun WhackAMoleGameScreen(
                 val tag = if (combo >= 5) "+$pts 金鼠!" else "+$pts"
                 pts to tag
             }
-            MoleKind.BOMB -> {
-                combo = 0
-                -20 to "-20 踩雷!"
-            }
+            MoleKind.BOMB -> 0 to ""
         }
 
         score = (score + delta).coerceAtLeast(0)
@@ -167,14 +185,12 @@ fun WhackAMoleGameScreen(
             hitAtMs = clockElapsedMs,
             popupUntilMs = clockElapsedMs + 480L,
             popupText = feedback,
-            popupPositive = kind != MoleKind.BOMB
+            popupPositive = true
         )
         holes = updated
 
         if (currentHapticEnabled) {
-            haptic.performHapticFeedback(
-                if (kind == MoleKind.BOMB) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
-            )
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
     }
 
@@ -471,12 +487,16 @@ fun WhackAMoleGameScreen(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = if (state == WhackState.READY) "轻触洞口开始 30 秒挑战" else "时间到 · 本局 $score 分",
+                                        text = when {
+                                            state == WhackState.READY -> "轻触洞口开始 30 秒挑战"
+                                            endedByBomb -> "点到炸弹 · 本局 $score 分"
+                                            else -> "时间到 · 本局 $score 分"
+                                        },
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "地鼠 +10 · 皇冠金鼠 +30 · 避开炸弹 · 5 连击双倍",
+                                        text = "地鼠 +10 · 皇冠金鼠 +30 · 点到炸弹直接结束 · 5 连击双倍",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

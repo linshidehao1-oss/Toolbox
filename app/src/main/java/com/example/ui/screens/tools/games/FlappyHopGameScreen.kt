@@ -37,6 +37,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -365,29 +370,13 @@ fun FlappyHopGameScreen(
 
                             val bx = size.width * 0.25f
                             val by = birdY * size.height
-                            val radius = size.minDimension * 0.036f
-                            drawCircle(
-                                color = AccentAmber,
-                                radius = radius,
-                                center = Offset(bx, by)
-                            )
-                            val wingOffsetY = if (birdVel < 0f) radius * 0.15f else -radius * 0.1f
-                            drawRoundRect(
-                                color = Color.White.copy(alpha = 0.85f),
-                                topLeft = Offset(bx - radius * 0.55f, by + wingOffsetY - radius * 0.22f),
-                                size = Size(radius * 0.85f, radius * 0.5f),
-                                cornerRadius = CornerRadius(8f, 8f)
-                            )
-                            drawCircle(
-                                color = if (playState == FlappyState.GAME_OVER) AccentCoral else Color(0xFF141824),
-                                radius = radius * 0.18f,
-                                center = Offset(bx + radius * 0.42f, by - radius * 0.25f)
-                            )
-                            drawRoundRect(
-                                color = AccentCoral,
-                                topLeft = Offset(bx + radius * 0.7f, by - radius * 0.05f),
-                                size = Size(radius * 0.55f, radius * 0.34f),
-                                cornerRadius = CornerRadius(4f, 4f)
+                            val radius = size.minDimension * 0.038f
+                            drawCuteSkyBird(
+                                cx = bx,
+                                cy = by,
+                                r = radius,
+                                birdVel = birdVel,
+                                isDead = playState == FlappyState.GAME_OVER
                             )
                         }
 
@@ -433,3 +422,99 @@ fun FlappyHopGameScreen(
         }
     }
 }
+
+private fun DrawScope.drawCuteSkyBird(
+    cx: Float,
+    cy: Float,
+    r: Float,
+    birdVel: Float,
+    isDead: Boolean
+) {
+    val tiltDeg = if (isDead) 35f else (birdVel * 48f).coerceIn(-24f, 46f)
+    val bodyGold = Color(0xFFFBBF24)
+    val bodyShade = Color(0xFFF59E0B)
+    val bellyCream = Color(0xFFFEF3C7)
+    val cheekPink = Color(0xFFFB7185)
+    val beakOrange = Color(0xFFF97316)
+
+    withTransform({
+        rotate(degrees = tiltDeg, pivot = Offset(cx, cy))
+    }) {
+        // Fluffy fan tail feathers on left
+        val tailPath = Path().apply {
+            moveTo(cx - r * 0.85f, cy - r * 0.1f)
+            lineTo(cx - r * 1.45f, cy - r * 0.42f)
+            lineTo(cx - r * 1.25f, cy + r * 0.02f)
+            lineTo(cx - r * 1.48f, cy + r * 0.28f)
+            lineTo(cx - r * 0.82f, cy + r * 0.30f)
+            close()
+        }
+        drawPath(tailPath, color = bodyShade)
+
+        // Cute head crest tufts on top
+        drawCircle(bodyGold, radius = r * 0.26f, center = Offset(cx - r * 0.18f, cy - r * 0.96f))
+        drawCircle(bodyShade, radius = r * 0.20f, center = Offset(cx + r * 0.08f, cy - r * 1.02f))
+
+        // Chubby round bird body
+        drawOval(
+            color = bodyGold,
+            topLeft = Offset(cx - r * 1.05f, cy - r * 0.92f),
+            size = Size(r * 2.10f, r * 1.84f)
+        )
+        // Soft cream belly patch
+        drawOval(
+            color = bellyCream,
+            topLeft = Offset(cx - r * 0.52f, cy + r * 0.05f),
+            size = Size(r * 1.25f, r * 0.80f)
+        )
+
+        // Rosy blush cheek
+        drawOval(
+            color = cheekPink.copy(alpha = 0.55f),
+            topLeft = Offset(cx + r * 0.12f, cy + r * 0.02f),
+            size = Size(r * 0.44f, r * 0.26f)
+        )
+
+        // Plump orange triangular beak
+        val beakPath = Path().apply {
+            moveTo(cx + r * 0.82f, cy - r * 0.14f)
+            lineTo(cx + r * 1.48f, cy + r * 0.08f)
+            lineTo(cx + r * 0.80f, cy + r * 0.34f)
+            close()
+        }
+        drawPath(beakPath, color = beakOrange)
+
+        // Expressive eye (big shiny eye with catchlight, or cute X when hit)
+        val eyeCx = cx + r * 0.46f
+        val eyeCy = cy - r * 0.28f
+        if (isDead) {
+            val d = r * 0.18f
+            drawLine(Color(0xFF1E293B), Offset(eyeCx - d, eyeCy - d), Offset(eyeCx + d, eyeCy + d), strokeWidth = r * 0.13f, cap = StrokeCap.Round)
+            drawLine(Color(0xFF1E293B), Offset(eyeCx + d, eyeCy - d), Offset(eyeCx - d, eyeCy + d), strokeWidth = r * 0.13f, cap = StrokeCap.Round)
+        } else {
+            drawCircle(Color.White, radius = r * 0.31f, center = Offset(eyeCx, eyeCy))
+            drawCircle(Color(0xFF0F172A), radius = r * 0.18f, center = Offset(eyeCx + r * 0.05f, eyeCy))
+            drawCircle(Color.White, radius = r * 0.07f, center = Offset(eyeCx + r * 0.10f, eyeCy - r * 0.07f))
+        }
+
+        // Animated flapping wing
+        val flapLift = if (birdVel < -0.05f) -r * 0.22f else r * 0.16f
+        val wingAngle = if (birdVel < -0.05f) -18f else 14f
+        withTransform({
+            rotate(degrees = wingAngle, pivot = Offset(cx - r * 0.10f, cy + flapLift))
+        }) {
+            drawOval(
+                color = Color.White.copy(alpha = 0.92f),
+                topLeft = Offset(cx - r * 0.72f, cy - r * 0.16f + flapLift),
+                size = Size(r * 0.92f, r * 0.56f)
+            )
+            drawOval(
+                color = bodyShade.copy(alpha = 0.45f),
+                topLeft = Offset(cx - r * 0.72f, cy - r * 0.16f + flapLift),
+                size = Size(r * 0.92f, r * 0.56f),
+                style = Stroke(width = r * 0.08f)
+            )
+        }
+    }
+}
+

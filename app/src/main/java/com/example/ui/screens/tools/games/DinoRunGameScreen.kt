@@ -339,13 +339,26 @@ fun DinoRunGameScreen(
                         .fillMaxSize()
                         .clip(RoundedCornerShape(22.dp))
                         .pointerInput(Unit) {
-                            val duckThreshold = 16.dp.toPx()
+                            val duckThreshold = 10.dp.toPx()
+                            val upJumpThreshold = -10.dp.toPx()
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 down.consume()
                                 landscapeHintDismissed = true
                                 val startY = down.position.y
+                                val downTimeMs = SystemClock.elapsedRealtime()
 
+                                fun triggerJump() {
+                                    if (runnerY <= 2f) {
+                                        isDucking = false
+                                        velocityY = 580f * jumpSnapForSpeed(speedForScore(score))
+                                        if (currentHapticEnabled) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    }
+                                }
+
+                                var gestureStartedWhileRunning = false
                                 when (currentPlayState) {
                                     RunnerPlayState.READY -> {
                                         resetAndStart(withJump = true)
@@ -362,16 +375,11 @@ fun DinoRunGameScreen(
                                         }
                                     }
                                     RunnerPlayState.RUNNING -> {
-                                        if (runnerY <= 2f) {
-                                            isDucking = false
-                                            velocityY = 580f * jumpSnapForSpeed(speedForScore(score))
-                                            if (currentHapticEnabled) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            }
-                                        }
+                                        gestureStartedWhileRunning = true
                                     }
                                 }
 
+                                var decided = !gestureStartedWhileRunning
                                 var duckTriggered = false
                                 while (true) {
                                     val event = awaitPointerEvent()
@@ -379,22 +387,37 @@ fun DinoRunGameScreen(
                                     if (active == null || !active.pressed) break
                                     active.consume()
 
-                                    if (currentPlayState == RunnerPlayState.RUNNING) {
+                                    if (gestureStartedWhileRunning && currentPlayState == RunnerPlayState.RUNNING) {
                                         val dy = active.position.y - startY
-                                        if (dy > duckThreshold && !duckTriggered) {
-                                            duckTriggered = true
-                                            isDucking = true
-                                            if (runnerY > 0f) {
-                                                velocityY = minOf(velocityY, -880f * jumpSnapForSpeed(speedForScore(score)))
+                                        if (!decided) {
+                                            if (dy > duckThreshold) {
+                                                decided = true
+                                                duckTriggered = true
+                                                isDucking = true
+                                                if (runnerY > 0f) {
+                                                    velocityY = minOf(velocityY, -880f * jumpSnapForSpeed(speedForScore(score)))
+                                                }
+                                            } else if (dy < upJumpThreshold || (SystemClock.elapsedRealtime() - downTimeMs) >= 85L) {
+                                                decided = true
+                                                triggerJump()
                                             }
-                                        } else if (dy < -duckThreshold && duckTriggered) {
-                                            duckTriggered = false
-                                            isDucking = false
-                                            if (runnerY <= 2f) {
-                                                velocityY = 580f * jumpSnapForSpeed(speedForScore(score))
+                                        } else {
+                                            if (dy > duckThreshold * 1.4f && !duckTriggered) {
+                                                duckTriggered = true
+                                                isDucking = true
+                                                if (runnerY > 0f) {
+                                                    velocityY = minOf(velocityY, -880f * jumpSnapForSpeed(speedForScore(score)))
+                                                }
+                                            } else if (dy < -duckThreshold && duckTriggered) {
+                                                duckTriggered = false
+                                                isDucking = false
+                                                triggerJump()
                                             }
                                         }
                                     }
+                                }
+                                if (gestureStartedWhileRunning && !decided && currentPlayState == RunnerPlayState.RUNNING) {
+                                    triggerJump()
                                 }
                                 isDucking = false
                             }

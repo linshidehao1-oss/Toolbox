@@ -61,7 +61,7 @@ import com.example.ui.theme.AccentSky
 import com.example.ui.theme.JetBrainsMonoFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.random.Random
+import java.security.SecureRandom
 
 private enum class SimonPhase { IDLE, SHOWING, PLAYER_TURN, GAME_OVER }
 
@@ -100,6 +100,8 @@ fun MemorySimonGameScreen(
     var localBest by remember(bestRound) { mutableIntStateOf(bestRound) }
     var soundEnabled by remember { mutableStateOf(true) }
     var gameOverAtMs by remember { mutableLongStateOf(0L) }
+    var lastRoundSequence by remember { mutableStateOf<List<Int>>(emptyList()) }
+    val secureRandom = remember { SecureRandom() }
 
     val toneGen = remember {
         runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 65) }.getOrNull()
@@ -110,11 +112,32 @@ fun MemorySimonGameScreen(
         runCatching { toneGen?.startTone(tone, durationMs) }
     }
 
+    fun generateFreshSequence(stepCount: Int, previous: List<Int>): List<Int> {
+        var candidate: List<Int>
+        var attempts = 0
+        do {
+            candidate = buildList(stepCount) {
+                for (i in 0 until stepCount) {
+                    var next = secureRandom.nextInt(4)
+                    // Avoid 3 identical pads in a row for better musical feel
+                    if (i >= 2 && this[i - 1] == next && this[i - 2] == next) {
+                        next = (next + 1 + secureRandom.nextInt(3)) % 4
+                    }
+                    add(next)
+                }
+            }
+            attempts++
+        } while (attempts < 8 && (candidate == previous || (previous.isNotEmpty() && candidate.first() == previous.first())))
+        return candidate
+    }
+
     fun startNewGame() {
         completedRounds = 0
         playerStep = 0
         litPadId = null
-        sequence = listOf(Random.nextInt(4))
+        val fresh = generateFreshSequence(stepCount = 2, previous = lastRoundSequence)
+        lastRoundSequence = fresh
+        sequence = fresh
         phase = SimonPhase.SHOWING
     }
 
@@ -190,12 +213,15 @@ fun MemorySimonGameScreen(
 
         val nextStep = playerStep + 1
         if (nextStep >= sequence.size) {
-            completedRounds = sequence.size
+            completedRounds += 1
             if (completedRounds > localBest) {
                 localBest = completedRounds
                 onSaveBestRound(localBest)
             }
-            sequence = sequence + Random.nextInt(4)
+            val nextLen = (completedRounds + 2).coerceAtMost(14)
+            val fresh = generateFreshSequence(stepCount = nextLen, previous = sequence)
+            lastRoundSequence = fresh
+            sequence = fresh
             phase = SimonPhase.SHOWING
         } else {
             playerStep = nextStep
@@ -292,8 +318,8 @@ fun MemorySimonGameScreen(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                 ) {
                     val statusText = when (phase) {
-                        SimonPhase.IDLE -> "轻触任意色块开始记忆挑战"
-                        SimonPhase.SHOWING -> "请记住第 ${sequence.size} 轮亮灯顺序 (${sequence.size} 步)…"
+                        SimonPhase.IDLE -> "每关全新随机路径 · 轻触任意色块开始"
+                        SimonPhase.SHOWING -> "请记住第 ${completedRounds + 1} 关随机顺序 (${sequence.size} 步)…"
                         SimonPhase.PLAYER_TURN -> "轮到你了：请按下第 ${playerStep + 1} / ${sequence.size} 步"
                         SimonPhase.GAME_OVER -> "记错顺序啦（通过 $completedRounds 轮）· 轻触任意色块重开"
                     }
