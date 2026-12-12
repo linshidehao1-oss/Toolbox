@@ -225,7 +225,9 @@ fun LedMarqueeScreen(
         }
     }
 
-    // Frame-accurate silky 60/120fps scrolling in dp/sec
+    val gapPx = with(density) { 36.dp.toPx() }
+
+    // Frame-accurate silky 60/120fps seamless marquee scrolling in dp/sec
     LaunchedEffect(
         text,
         speedDpPerSec,
@@ -247,8 +249,9 @@ fun LedMarqueeScreen(
             }
             return@LaunchedEffect
         }
-        if (offsetX > containerWidthPx || offsetX < -textWidthPx) {
-            offsetX = containerWidthPx
+        val cycleWidth = (textWidthPx + gapPx).coerceAtLeast(100f)
+        if (offsetX > containerWidthPx || offsetX < -cycleWidth) {
+            offsetX = containerWidthPx * 0.85f
         }
         val speedPxPerSec = with(density) { speedDpPerSec.dp.toPx() }
         var lastFrameNanos = withFrameNanos { it }
@@ -257,8 +260,8 @@ fun LedMarqueeScreen(
             val dt = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
             lastFrameNanos = frameNanos
             offsetX -= speedPxPerSec * dt
-            if (offsetX < -textWidthPx) {
-                offsetX = containerWidthPx
+            while (offsetX <= -cycleWidth) {
+                offsetX += cycleWidth
             }
         }
     }
@@ -321,6 +324,8 @@ fun LedMarqueeScreen(
                                     fontSize = fullScreenFontSize,
                                     styleOption = selectedStyle,
                                     offsetX = offsetX,
+                                    gapPx = gapPx,
+                                    isPaused = isPaused,
                                     onContainerWidth = { containerWidthPx = it },
                                     onTextWidth = { textWidthPx = it }
                                 )
@@ -348,6 +353,8 @@ fun LedMarqueeScreen(
                             fontSize = fullScreenFontSize,
                             styleOption = selectedStyle,
                             offsetX = offsetX,
+                            gapPx = gapPx,
+                            isPaused = isPaused,
                             onContainerWidth = { containerWidthPx = it },
                             onTextWidth = { textWidthPx = it }
                         )
@@ -427,6 +434,8 @@ fun LedMarqueeScreen(
                                     fontSize = previewFontSize,
                                     styleOption = selectedStyle,
                                     offsetX = offsetX,
+                                    gapPx = gapPx,
+                                    isPaused = isPaused,
                                     onContainerWidth = { containerWidthPx = it },
                                     onTextWidth = { textWidthPx = it },
                                     textTagName = "marquee_display_text"
@@ -752,32 +761,61 @@ private fun MarqueeScrollingTrack(
     fontSize: TextUnit,
     styleOption: MarqueeStyleOption,
     offsetX: Float,
+    gapPx: Float,
+    isPaused: Boolean,
     onContainerWidth: (Float) -> Unit,
     onTextWidth: (Float) -> Unit,
     textTagName: String? = null
 ) {
+    var measuredContainerWidth by remember { mutableFloatStateOf(1000f) }
+    var measuredTextWidth by remember { mutableFloatStateOf(0f) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
-            .onSizeChanged { onContainerWidth(it.width.toFloat()) },
+            .onSizeChanged {
+                measuredContainerWidth = it.width.toFloat()
+                onContainerWidth(measuredContainerWidth)
+            },
         contentAlignment = Alignment.CenterStart
     ) {
-        // wrapContentWidth(unbounded = true) guarantees full text measurement without clipping!
-        Box(
-            modifier = Modifier
-                .wrapContentWidth(unbounded = true, align = Alignment.Start)
-                .onSizeChanged { onTextWidth(it.width.toFloat()) }
-                .graphicsLayer { translationX = offsetX }
-                .let { if (textTagName != null) it.testTag(textTagName) else it }
-        ) {
-            MarqueeTextDisplay(
-                text = text,
-                textColor = textColor,
-                boardBgColor = boardBgColor,
-                fontSize = fontSize,
-                styleOption = styleOption
-            )
+        val cycleWidth = (measuredTextWidth + gapPx).coerceAtLeast(100f)
+        val copyCount = if (isPaused || measuredTextWidth <= 1f) {
+            1
+        } else {
+            ((measuredContainerWidth / cycleWidth).toInt() + 2).coerceIn(2, 16)
+        }
+
+        for (index in 0 until copyCount) {
+            val copyOffsetX = offsetX + index * cycleWidth
+            if (index == 0 || copyOffsetX < measuredContainerWidth + 40f) {
+                // wrapContentWidth(unbounded = true) guarantees full text measurement without clipping!
+                Box(
+                    modifier = Modifier
+                        .wrapContentWidth(unbounded = true, align = Alignment.Start)
+                        .then(
+                            if (index == 0) {
+                                Modifier.onSizeChanged {
+                                    measuredTextWidth = it.width.toFloat()
+                                    onTextWidth(measuredTextWidth)
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .graphicsLayer { translationX = copyOffsetX }
+                        .let { if (index == 0 && textTagName != null) it.testTag(textTagName) else it }
+                ) {
+                    MarqueeTextDisplay(
+                        text = text,
+                        textColor = textColor,
+                        boardBgColor = boardBgColor,
+                        fontSize = fontSize,
+                        styleOption = styleOption
+                    )
+                }
+            }
         }
     }
 }
@@ -883,7 +921,7 @@ private fun MarqueeTextDisplay(
 
     Box(
         modifier = Modifier
-            .padding(horizontal = 24.dp)
+            .padding(horizontal = 14.dp)
             .then(effectModifier)
     ) {
         Text(
