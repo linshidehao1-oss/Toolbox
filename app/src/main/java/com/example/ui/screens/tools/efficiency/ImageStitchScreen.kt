@@ -60,9 +60,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -687,15 +687,30 @@ private fun DraggableThumbnailGrid(
     onRemove: (Int) -> Unit
 ) {
     val context = LocalContext.current
-    val itemRects = remember { mutableMapOf<Int, Rect>() }
-    var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val currentUris by rememberUpdatedState(uris.toList())
+    val currentOnSwap by rememberUpdatedState(onSwap)
+    val currentOnDragStartHaptic by rememberUpdatedState(onDragStartHaptic)
+    val layoutState = remember {
+        object {
+            var container: LayoutCoordinates? = null
+            val children = mutableMapOf<Int, LayoutCoordinates>()
+        }
+    }
     var draggedIndex by remember { mutableStateOf<Int?>(null) }
     var dragOriginCenter by remember { mutableStateOf(Offset.Zero) }
-    var dragCurrentPoint by remember { mutableStateOf(Offset.Zero) }
+    var dragStartPointer by remember { mutableStateOf(Offset.Zero) }
+    var dragCurrentPointer by remember { mutableStateOf(Offset.Zero) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
 
+    fun slotRect(index: Int): Rect? {
+        val parent = layoutState.container ?: return null
+        val child = layoutState.children[index] ?: return null
+        if (!parent.isAttached || !child.isAttached) return null
+        return parent.localBoundingBoxOf(child, clipBounds = false)
+    }
+
     LaunchedEffect(uris.size) {
-        itemRects.keys.removeAll { it >= uris.size }
+        layoutState.children.keys.removeAll { it >= uris.size }
         if (draggedIndex != null && (draggedIndex ?: -1) >= uris.size) {
             draggedIndex = null
             dragOffset = Offset.Zero
@@ -706,33 +721,48 @@ private fun DraggableThumbnailGrid(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("stitch_thumbnail_grid")
-            .onGloballyPositioned { containerCoords = it }
+            .onGloballyPositioned { layoutState.container = it }
             .pointerInput(uris.size) {
+                val gapPadPx = 6.dp.toPx()
                 detectDragGesturesAfterLongPress(
                     onDragStart = { startOffset ->
-                        val hit = itemRects.entries.firstOrNull { (index, rect) ->
-                            index in uris.indices && rect.contains(startOffset)
+                        val activeSize = currentUris.size
+                        val hit = (0 until activeSize).firstNotNullOfOrNull { index ->
+                            val rect = slotRect(index)
+                            if (rect != null && rect.inflate(gapPadPx).contains(startOffset)) {
+                                index to rect
+                            } else {
+                                null
+                            }
                         } ?: return@detectDragGesturesAfterLongPress
-                        draggedIndex = hit.key
-                        dragOriginCenter = hit.value.center
-                        dragCurrentPoint = startOffset
+                        draggedIndex = hit.first
+                        dragOriginCenter = hit.second.center
+                        dragStartPointer = startOffset
+                        dragCurrentPointer = startOffset
                         dragOffset = Offset.Zero
-                        onDragStartHaptic()
+                        currentOnDragStartHaptic()
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
                         val fromIdx = draggedIndex ?: return@detectDragGesturesAfterLongPress
-                        dragCurrentPoint += dragAmount
-                        dragOffset = dragCurrentPoint - dragOriginCenter
+                        val activeSize = currentUris.size
+                        dragCurrentPointer += dragAmount
+                        dragOffset = dragCurrentPointer - dragStartPointer
+                        val visualCenter = dragOriginCenter + dragOffset
 
-                        val targetIdx = itemRects.entries.firstOrNull { (index, rect) ->
-                            index in uris.indices && index != fromIdx && rect.contains(dragCurrentPoint)
-                        }?.key
+                        val targetIdx = (0 until activeSize).firstOrNull { index ->
+                            if (index == fromIdx) return@firstOrNull false
+                            val inflated = slotRect(index)?.inflate(gapPadPx) ?: return@firstOrNull false
+                            inflated.contains(visualCenter) || inflated.contains(dragCurrentPointer)
+                        }
                         if (targetIdx != null) {
-                            onSwap(fromIdx, targetIdx)
+                            currentOnSwap(fromIdx, targetIdx)
+                            val nextOrigin = slotRect(targetIdx)?.center ?: dragCurrentPointer
                             draggedIndex = targetIdx
-                            dragOriginCenter = itemRects[targetIdx]?.center ?: dragCurrentPoint
-                            dragOffset = dragCurrentPoint - dragOriginCenter
+                            dragOriginCenter = nextOrigin
+                            val preservedOffset = visualCenter - nextOrigin
+                            dragStartPointer = dragCurrentPointer - preservedOffset
+                            dragOffset = preservedOffset
                         }
                     },
                     onDragEnd = {
@@ -754,15 +784,12 @@ private fun DraggableThumbnailGrid(
             uris.forEachIndexed { idx, uri ->
                 val isDragging = draggedIndex == idx
                 val isOverflow = idx >= maxActiveSlots
-                val thumb by produceState<ImageBitmap?>(
-                    initialValue = thumbnailCache[uri],
-                    key1 = uri
-                ) {
-                    if (value == null) {
+                val bmp = thumbnailCache[uri]
+                LaunchedEffect(uri) {
+                    if (thumbnailCache[uri] == null) {
                         val decoded = decodeThumbnailBitmap(context, uri)?.asImageBitmap()
                         if (decoded != null) {
                             thumbnailCache[uri] = decoded
-                            value = decoded
                         }
                     }
                 }
@@ -773,10 +800,7 @@ private fun DraggableThumbnailGrid(
                         .size(82.dp)
                         .zIndex(if (isDragging) 10f else 0f)
                         .onGloballyPositioned { coords ->
-                            val parent = containerCoords
-                            if (parent != null && parent.isAttached && coords.isAttached) {
-                                itemRects[idx] = parent.localBoundingBoxOf(coords, clipBounds = false)
-                            }
+                            layoutState.children[idx] = coords
                         }
                 ) {
                     Surface(
@@ -800,7 +824,6 @@ private fun DraggableThumbnailGrid(
                         shadowElevation = if (isDragging) 8.dp else 0.dp
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            val bmp = thumb
                             if (bmp != null) {
                                 Image(
                                     bitmap = bmp,
