@@ -1,13 +1,19 @@
 <resources>
     <string name="app_name">轻巧工具箱</string>
-    <string name="tab_home">首页</string>
+    <string name="tab_home">单机</string>
+    <string name="tab_online">联网</string>
     <string name="tab_favorites">常用</string>
     <string name="tab_profile">我的</string>
     <string name="section_efficiency">效率 · efficiency</string>
     <string name="section_life">生活 · life</string>
     <string name="section_tools">小工具 · tools</string>
     <string name="section_games">小游戏 · games</string>
-    <string name="search_placeholder">搜索工具或小游戏…</string>
+    <string name="section_online">联网 · online</string>
+    <string name="section_online_net">网络与极客 · net</string>
+    <string name="section_online_life">天气与生活 · life</string>
+    <string name="section_online_knowledge">阅读与百科 · knowledge</string>
+    <string name="section_online_explore">开源与探索 · explore</string>
+    <string name="search_placeholder">搜索单机、小游戏或联网工具…</string>
     <string name="cd_settings">设置</string>
     <string name="cd_back">返回</string>
     <string name="cd_favorite">收藏到常用</string>

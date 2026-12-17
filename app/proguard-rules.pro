@@ -40,6 +40,16 @@
 -dontwarn kotlinx.coroutines.debug.**
 -dontwarn sun.misc.Unsafe
 
+-keep,includedescriptorclasses class com.example.network.**$$serializer { *; }
+-keepclassmembers class com.example.network.** {
+    *** Companion;
+}
+
+# OkHttp optional JVM TLS platforms
+-dontwarn org.bouncycastle.jsse.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
+
 # ZXing QR generator
 -keep class com.google.zxing.** { *; }
 -dontwarn com.google.zxing.**

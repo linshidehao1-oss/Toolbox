@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,11 +62,13 @@ import com.example.model.ToolSpec
 import com.example.navigation.CategoryRoute
 import com.example.navigation.FavoritesRoute
 import com.example.navigation.HomeRoute
+import com.example.navigation.OnlineRoute
 import com.example.navigation.ProfileRoute
 import com.example.navigation.ToolRoute
 import com.example.ui.screens.hub.CategoryDetailScreen
 import com.example.ui.screens.hub.FavoritesScreen
 import com.example.ui.screens.hub.HomeScreen
+import com.example.ui.screens.hub.OnlineHubScreen
 import com.example.ui.screens.hub.ProfileScreen
 import com.example.ui.screens.tools.efficiency.BaseConverterScreen
 import com.example.ui.screens.tools.efficiency.BreathingScreen
@@ -102,6 +106,18 @@ import com.example.ui.screens.tools.games.SnakeGameScreen
 import com.example.ui.screens.tools.games.SpaceShooterGameScreen
 import com.example.ui.screens.tools.games.TetrisGameScreen
 import com.example.ui.screens.tools.games.WhackAMoleGameScreen
+import com.example.ui.screens.tools.online.OnlineBookIsbnScreen
+import com.example.ui.screens.tools.online.OnlineCurrencyScreen
+import com.example.ui.screens.tools.online.OnlineDailyDigestScreen
+import com.example.ui.screens.tools.online.OnlineDictWikiScreen
+import com.example.ui.screens.tools.online.OnlineDnsWhoisScreen
+import com.example.ui.screens.tools.online.OnlineEarthquakeScreen
+import com.example.ui.screens.tools.online.OnlineGithubRadarScreen
+import com.example.ui.screens.tools.online.OnlineHolidayScreen
+import com.example.ui.screens.tools.online.OnlineNetDiagScreen
+import com.example.ui.screens.tools.online.OnlinePackageScreen
+import com.example.ui.screens.tools.online.OnlineUrlExpandScreen
+import com.example.ui.screens.tools.online.OnlineWeatherScreen
 import com.example.ui.screens.tools.quick.ColorPickerScreen
 import com.example.ui.screens.tools.quick.CounterScreen
 import com.example.ui.screens.tools.quick.DateCalculatorScreen
@@ -154,6 +170,8 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
     val counters by viewModel.counters.collectAsStateWithLifecycle()
     val pomodoroRecords by viewModel.pomodoroRecords.collectAsStateWithLifecycle()
     val todoItems by viewModel.todoItems.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+    val cachedExchangeRates by viewModel.cachedExchangeRates.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -166,9 +184,16 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
             TopLevelTab(
                 labelRes = R.string.tab_home,
                 route = HomeRoute,
-                selectedIcon = Icons.Rounded.Home,
-                unselectedIcon = Icons.Outlined.Home,
+                selectedIcon = Icons.Rounded.Widgets,
+                unselectedIcon = Icons.Outlined.Widgets,
                 testTag = "nav_home"
+            ),
+            TopLevelTab(
+                labelRes = R.string.tab_online,
+                route = OnlineRoute,
+                selectedIcon = Icons.Rounded.Public,
+                unselectedIcon = Icons.Outlined.Public,
+                testTag = "nav_online"
             ),
             TopLevelTab(
                 labelRes = R.string.tab_favorites,
@@ -189,6 +214,7 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
 
     val isTopLevel = currentDest?.let { dest ->
         dest.hasRoute(HomeRoute::class) ||
+            dest.hasRoute(OnlineRoute::class) ||
             dest.hasRoute(FavoritesRoute::class) ||
             dest.hasRoute(ProfileRoute::class)
     } ?: true
@@ -313,6 +339,19 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                             onOpenTool = ::openTool,
                             onToggleFavorite = ::toggleFavoriteWithFeedback,
                             onOpenSettings = { navigateToTab(ProfileRoute) }
+                        )
+                    }
+
+                    composable<OnlineRoute> {
+                        OnlineHubScreen(
+                            uiState = uiState,
+                            isOnline = isOnline,
+                            hasCachedRates = cachedExchangeRates != null,
+                            onRefreshNetwork = viewModel::refreshConnectivity,
+                            onOpenCategory = { cat -> navController.navigate(CategoryRoute(cat.key)) },
+                            onOpenTool = ::openTool,
+                            onToggleFavorite = ::toggleFavoriteWithFeedback,
+                            onGoOfflineHome = { navigateToTab(HomeRoute) }
                         )
                     }
 
@@ -731,6 +770,116 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                             ToolId.GAME_SPACE_SHOOTER -> SpaceShooterGameScreen(
                                 bestScore = uiState.gameHighScores[toolId.key] ?: 0,
                                 onSaveBestScore = { s -> viewModel.recordGameScore(toolId.key, s) },
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_CURRENCY -> OnlineCurrencyScreen(
+                                repo = viewModel.onlineRepo,
+                                isOnline = isOnline,
+                                cachedSnapshot = cachedExchangeRates,
+                                onCacheSnapshot = viewModel::saveCachedExchangeRates,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_NET_DIAG -> OnlineNetDiagScreen(
+                                repo = viewModel.onlineRepo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_DAILY_DIGEST -> OnlineDailyDigestScreen(
+                                repo = viewModel.onlineRepo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_URL_EXPAND -> OnlineUrlExpandScreen(
+                                repo = viewModel.onlineRepo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_DICT_WIKI -> OnlineDictWikiScreen(
+                                repo = viewModel.onlineRepo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_DNS_WHOIS -> OnlineDnsWhoisScreen(
+                                extraRepo = viewModel.extraRepo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_WEATHER -> OnlineWeatherScreen(
+                                extraRepo = viewModel.extraRepo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_HOLIDAY_CAL -> OnlineHolidayScreen(
+                                extraRepo = viewModel.extraRepo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_BOOK_ISBN -> OnlineBookIsbnScreen(
+                                extraRepo = viewModel.extraRepo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_GITHUB_RADAR -> OnlineGithubRadarScreen(
+                                extraRepo = viewModel.extraRepo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_PKG_QUERY -> OnlinePackageScreen(
+                                extraRepo = viewModel.extraRepo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_EARTHQUAKE -> OnlineEarthquakeScreen(
+                                extraRepo = viewModel.extraRepo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
                                 isFavorite = isFav,
                                 hapticEnabled = uiState.hapticEnabled,
                                 onBack = onBack,

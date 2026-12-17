@@ -72,9 +72,9 @@ fun ProfileScreen(
             title = { Text("隐私政策与数据安全声明") },
             text = {
                 Text(
-                    text = "1. 纯本地离线运行：本应用不申请网络权限（INTERNET），不集成广告或第三方追踪 SDK，不会收集、上传或共享任何个人身份信息与使用记录。\n\n" +
-                        "2. 本地存储说明：计算历史、自定义转盘、提词台本、重要日子、计数器、待办事项与偏好设置均通过 Room SQLite 与 DataStore 仅保存在本机私有沙盒目录中。\n\n" +
-                        "3. 最小化权限原则：保存与压缩图片采用系统照片选择器及 MediaStore / FileProvider，无需存储权限；仅在使用「分贝仪」工具时按需请求麦克风权限（RECORD_AUDIO），音频采样仅在内存中实时换算分贝值，绝不录音、不保存文件、不上传数据。",
+                    text = "1. 离线优先与模块隔离：「单机」四大模块共 ${ToolboxCatalog.offlineTools.size} 项效率工具与小游戏支持 100% 离线本地运行；「联网」标签页四大分类共 ${ToolboxCatalog.onlineTools.size} 项工具按需请求免密钥公共接口。\n\n" +
+                        "2. 开源零追踪承诺：本应用为开源项目，不集成广告或第三方追踪分析 SDK，绝不收集或上传任何个人身份信息与操作日志；所有计算历史、提词台本、待办、分账与游戏最高纪录均保存在本机私有沙盒。\n\n" +
+                        "3. 最小化权限说明：图片保存与扫码采用系统照片选择器及 MediaStore / FileProvider，无需存储权限；「分贝仪」仅按需请求麦克风（RECORD_AUDIO）并在内存换算分贝；网络权限（INTERNET / ACCESS_NETWORK_STATE）仅用于「联网」页用户主动发起的公共接口查询。",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -153,7 +153,7 @@ fun ProfileScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "内置 ${ToolboxCatalog.allTools.size - ToolboxCatalog.gameTools.size} 款工具 · ${ToolboxCatalog.gameTools.size} 款小游戏 · 数据全部本地存储",
+                                text = "内置 ${ToolboxCatalog.offlineTools.size - ToolboxCatalog.gameTools.size} 款离线工具 · ${ToolboxCatalog.gameTools.size} 款小游戏 · ${ToolboxCatalog.onlineTools.size} 款联网工具",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -378,11 +378,11 @@ fun ProfileScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "隐私政策与离线合规说明",
+                                text = "开源承诺 · 离线与联网权限说明",
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "纯本地离线 · 无网络权限 · 无广告追踪（点击查看详情）",
+                                text = "46项单机纯离线 · ${ToolboxCatalog.onlineTools.size}项免密钥公共接口 · 无广告无追踪（点击查看详情）",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

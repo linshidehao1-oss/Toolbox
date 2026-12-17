@@ -16,11 +16,17 @@ import com.example.data.local.TodoItemEntity
 import com.example.data.local.ToolboxDatabase
 import com.example.model.ToolSpec
 import com.example.model.ToolboxCatalog
+import com.example.network.ExchangeRateSnapshot
+import com.example.network.NetworkMonitor
+import com.example.network.OnlineExtraRepository
+import com.example.network.OnlinePayloadParsers
+import com.example.network.OnlineToolkitRepository
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -56,12 +62,33 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
     private val localRepo = LocalToolboxRepository(
         ToolboxDatabase.getInstance(application.applicationContext)
     )
+    private val networkMonitor = NetworkMonitor(application.applicationContext)
+    val onlineRepo = OnlineToolkitRepository()
+    val extraRepo = OnlineExtraRepository(onlineRepo)
     private val searchQueryFlow = MutableStateFlow("")
+
+    val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
+
+    val cachedExchangeRates: StateFlow<ExchangeRateSnapshot?> =
+        prefsRepository.cachedRatesSnapshot
+            .map { (raw, _) ->
+                raw?.let { OnlinePayloadParsers.decodeSnapshot(it) }
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = null
+            )
 
     init {
         viewModelScope.launch {
             localRepo.ensureSeeded()
         }
+    }
+
+    override fun onCleared() {
+        networkMonitor.unregister()
+        super.onCleared()
     }
 
     val uiState: StateFlow<ToolboxUiState> = combine(
@@ -277,12 +304,24 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun refreshConnectivity() {
+        networkMonitor.refresh()
+    }
+
+    fun saveCachedExchangeRates(snapshot: ExchangeRateSnapshot) {
+        viewModelScope.launch {
+            val encoded = OnlinePayloadParsers.encodeSnapshot(snapshot)
+            prefsRepository.saveCachedRates(encoded, snapshot.fetchedAtMillis)
+        }
+    }
+
     // Clear all local database records
     fun resetAllLocalData() {
         viewModelScope.launch {
             localRepo.resetAllLocalData()
             prefsRepository.clearRecents()
             prefsRepository.clearGameScores()
+            prefsRepository.clearCachedRates()
         }
     }
 }

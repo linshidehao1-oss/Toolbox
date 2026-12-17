@@ -1,22 +1,24 @@
 # 轻巧工具箱 · LightToolbox
 
-一款轻量、简洁、**纯本地离线运行**的 Android 多功能效率工具箱与休闲街机合集。采用 **Kotlin + Jetpack Compose + Material Design 3** 构建，内置 **36 款日常实用工具** 与 **10 款全手势离线小游戏**，所有数据均保存在设备本地，无需联网、无广告干扰。
+一款轻量、开源、**离线优先 & 联网独立**的 Android 多功能工具箱与休闲街机合集。采用 **Kotlin + Jetpack Compose + Material Design 3** 构建，内置 **46 款纯离线实用工具与小游戏**（36 工具 + 10 游戏）与 **12 款免密钥公共接口联网工具**（4 大在线分类），共 **58 项功能**，所有个人记录与偏好均保存在设备本地，无广告、无商业追踪。
 
 ---
 
 ## 核心特性
 
-- **纯离线、重隐私**：不依赖网络请求，未申请联网权限；图片选择基于系统零权限 Photo Picker，所有计算、文本处理、拼图与游戏记录均在本地完成。
-- **四大模块分类清晰**：首页精简为「效率」「生活」「小工具」「小游戏」四大分类，支持全局搜索、分类内筛选与长按收藏到「常用」。
-- **Material 3 与自适应布局**：统一主题配色、字体与圆角规范，支持浅色 / 深色模式切换，兼容手机竖屏、横屏及平板等大屏设备。
-- **本地持久化存储**：基于 Room 与 DataStore 保存计算历史、提词器台本、待办任务、番茄专注统计、数日子、自定义转盘、比赛局分及小游戏最高纪录。
-- **纯手势街机小游戏**：小游戏全部支持触控点击、滑动或拖拽手势操控，配合触觉反馈与本地最高分榜单，随时离线开玩。
+- **单机与联网彻底分离**：底部导航提供独立「单机」（46 项纯离线工具与小游戏）与「联网」（12 项免密钥公共接口工具，分 4 大分类）标签页。即使处于飞行模式或无网环境，「单机」全部效率工具与小游戏均可独立流畅使用。
+- **高自由度与免密钥开放接口**：联网工具全部对接无需 API Key 的免费公共接口，支持全币种/多语种/多国家可搜索弹窗选择器、自定义节点与参数筛选；仅在主动查询时发起请求，不含任何广告 SDK 或商业追踪。
+- **Material 3 与自适应布局**：遵循统一配色、排版与圆角规范，支持浅色 / 深色 / Material You 动态取色，适配竖屏、横屏与平板桌面级 NavigationRail。
+- **本地持久化存储**：基于 Room 与 DataStore 保存计算历史、提词器台本、待办任务、番茄专注统计、数日子、自定义转盘、比赛局分、小游戏最高纪录与最近一次汇率缓存。
+- **安全链接与防呆校验**：网络诊断、DoH/RDAP 与短链追踪内置安全地址校验（仅放行 `http`/`https` 公网域名，自动拦截内网、回环及保留 IP）。
 
 ---
 
-## 功能清单（共 46 项）
+## 功能清单（共 58 项：46 单机 + 12 联网）
 
-### 1. 效率 · efficiency（12 项）
+### 一、单机 · 离线模块（46 项 · 零网随时可用）
+
+#### 1. 效率 · efficiency（12 项 · 纯离线）
 | 工具 | 说明 |
 | --- | --- |
 | 数字时钟 | 沉浸式翻页时钟展示 |
@@ -32,7 +34,7 @@
 | 文字卡片 | 生成并分享排版精美的金句图文卡片 |
 | 文本助手 | 字数统计、文本清理与格式排版 |
 
-### 2. 生活 · life（14 项）
+#### 2. 生活 · life（14 项 · 纯离线）
 | 工具 | 说明 |
 | --- | --- |
 | 帮我做决定 | 自定义选项转盘随机决策 |
@@ -50,7 +52,7 @@
 | 节拍器 | BPM 测速与强弱拍节奏音效 |
 | 正念呼吸 | 4-7-8 助眠呼吸与盒式放松引导 |
 
-### 3. 小工具 · tools（10 项）
+#### 3. 小工具 · tools（10 项 · 纯离线）
 | 工具 | 说明 |
 | --- | --- |
 | 计数器 | 多项目计数与本地持久化 |
@@ -64,7 +66,7 @@
 | 摩斯手电 | 摩斯电码互转与 SOS 闪光灯 |
 | 反应测试 | 毫秒级点击反应速度测试 |
 
-### 4. 小游戏 · games（10 款）
+#### 4. 小游戏 · games（10 款 · 纯离线）
 | 游戏 | 玩法特点 |
 | --- | --- |
 | 袋鼠酷跑 | 轻触跳跃、下滑俯冲躲避路障与飞鹰，随分数持续加速 |
@@ -80,14 +82,47 @@
 
 ---
 
+### 二、联网 · 免密钥公共接口模块（12 项 · 4 大分类）
+
+#### 1. 网络与极客 · net（3 项）
+| 工具 | 公共数据源 / 能力 |
+| --- | --- |
+| 网络测速与诊断 | `ipwho.is` / `api.ip.sb` 本机或自定义域名/IP 定位、可编辑节点/自定义端口 TCP 延迟、1MB/5MB/10MB 测速 |
+| DNS 解析与 WHOIS | Cloudflare DoH / Google DoH 多记录类型（A/AAAA/CNAME/MX/TXT/NS/CAA）与 RDAP 域名注册信息 |
+| 短链展开与扫码 | Photo Picker 相册二维码离线解码、自定义跳转上限与 UA 模式的安全重定向追踪、UTM 追踪参数一键清理 |
+
+#### 2. 天气与生活 · life（3 项）
+| 工具 | 公共数据源 / 能力 |
+| --- | --- |
+| 全币种实时汇率 | Open ER (160+ 币种) + Frankfurter (ECB) 兜底、可搜索源/目标币种弹窗、全币种对照表与离线缓存 |
+| 全球天气与空气 | Open-Meteo 全球城市地理编码检索、实时体感风速、未来 12 小时/7 天预报与 EU AQI / PM2.5 |
+| 全球节假日与时区 | Nager.Date 100+ 国家/地区年份法定节假日查询 + 全球主要时区实时时钟对照 |
+
+#### 3. 阅读与百科 · knowledge（3 项）
+| 工具 | 公共数据源 / 能力 |
+| --- | --- |
+| 词典翻译与百科 | DictionaryAPI 英文释义、MyMemory 25+ 语种可搜索自由互译、5 语种维基百科 OpenSearch 词条联想与摘要 |
+| 每日一言与历史今天 | Hitokoto 全 12 分类语录 + 日期选择器自选某月某日、历史事件/诞生/逝世切换及关键词筛选 |
+| 图书 ISBN 与文献 | OpenLibrary 全球图书书名/作者/ISBN 检索 + Crossref 学术论文标题/期刊/DOI 引用检索 |
+
+#### 4. 开源与探索 · explore（3 项）
+| 工具 | 公共数据源 / 能力 |
+| --- | --- |
+| GitHub 开源雷达 | GitHub Public API 仓库关键词/语言/排序检索与最新 Release 版本及产物清单查看 |
+| 开源包版本检索 | npm / PyPI / Maven Central 实时最新版本、许可证与构件详情检索 |
+| 全球实时地震速报 | USGS GeoJSON 地震台网自定义最小震级、时间窗（24h/7d/30d）与地区关键字筛选 |
+
+---
+
 ## 技术栈
 
 - **语言**：Kotlin (`2.4.x`)
 - **UI 框架**：Jetpack Compose + Material Design 3
-- **架构模式**：单 Activity + MVVM (`ViewModel` + `StateFlow`) + 本地 Repository
+- **架构模式**：单 Activity + MVVM (`ViewModel` + `StateFlow`) + 本地/网络 Repository
 - **导航**：Navigation Compose + `kotlinx.serialization` 类型安全路由
 - **本地存储**：Room (`KSP`) + Jetpack DataStore Preferences
-- **图形与编码**：Compose Canvas 自定义矢量/像素绘制、ZXing Core (`3.5.3`) 二维码生成
+- **网络与安全**：OkHttp (`4.10.0`) + `ConnectivityManager.NetworkCallback` + 公网 IP/协议安全拦截器
+- **图形与编码**：Compose Canvas 自定义矢量/像素绘制、ZXing Core (`3.5.3`) 二维码编解码
 - **系统适配**：`minSdk 24`（Android 7.0+） / `targetSdk 36`
 
 ---
@@ -95,19 +130,27 @@
 ## 项目结构
 
 ```text
+.github/workflows/release.yml   # GitHub 标签触发自动编译测试并发布 APK 到 Releases
 app/src/main/java/com/example/
-├── MainActivity.kt              # 应用入口与单 Activity 容器
+├── MainActivity.kt              # 应用入口、4 标签底部导航/侧边导航与路由容器
 ├── data/
-│   ├── PreferencesRepository.kt # DataStore 偏好设置与收藏/高分持久化
+│   ├── PreferencesRepository.kt # DataStore 偏好设置、收藏/高分与汇率缓存
 │   └── local/                   # Room 数据库、DAO 与实体定义
 ├── model/
-│   └── ToolModels.kt            # 四大分类目录与 46 项工具元数据
+│   └── ToolModels.kt            # 46 单机 + 12 联网工具目录与 8 大分组定义
 ├── navigation/                  # 类型安全导航路由定义
+├── network/
+│   ├── NetworkMonitor.kt        # ConnectivityManager 实时网络状态监听
+│   ├── SafeUrlValidator.kt      # URL 协议及公网 IP 安全校验（防内网/回环跳转）
+│   ├── OnlineToolkitModels.kt   # 基础在线工具模型、160+ 币种/25+ 语种表与解析器
+│   ├── OnlineToolkitRepository.kt # 基础在线公共接口客户端与相册扫码解码
+│   ├── OnlineExtraModels.kt     # DNS/RDAP、天气、节假日、图书、GitHub、包管理与地震模型及解析器
+│   └── OnlineExtraRepository.kt # 7 项扩展在线公共接口客户端
 ├── ui/
 │   ├── components/              # 通用顶部栏、工具行项、游戏街机卡片与徽章绘制
 │   ├── screens/
-│   │   ├── hub/                 # 首页、分类详情、常用收藏、我的/设置
-│   │   └── tools/               # efficiency / life / quick / games 工具与小游戏实现
+│   │   ├── hub/                 # 单机主页、联网中心、分类详情、常用收藏、我的/设置
+│   │   └── tools/               # efficiency / life / quick / games / online 功能实现
 │   └── theme/                   # Material 3 色彩、排版与主题配置
 ├── util/                        # 导出分享、传感器、音频与计算工具类
 └── viewmodel/                   # 全局状态管理 ViewModel
@@ -115,10 +158,9 @@ app/src/main/java/com/example/
 
 ---
 
-## 本地构建与测试
+## 本地构建与 GitHub Actions 自动发版
 
-在项目根目录执行以下命令即可构建或运行单元测试：
-
+### 本地构建与测试
 ```bash
 # 构建 Debug APK
 ./gradlew assembleDebug
@@ -130,10 +172,19 @@ app/src/main/java/com/example/
 ./gradlew :app:minifyReleaseWithR8
 ```
 
+### 自动编译发布 APK（GitHub Releases）
+仓库已配置 `.github/workflows/release.yml`，推送以 `v` 开头的标签即可自动触发测试、编译与发布：
+```bash
+git tag v0.0.1.rc.01
+git push origin v0.0.1.rc.01
+```
+- 当仓库未配置正式签名 Secrets 时，工作流自动编译测试构建版 APK（名称含 `-debug.apk`）并发布为 Pre-release（针对包含 `rc`/`alpha`/`beta` 的标签）。
+- 如需正式签名 Release APK，请在 GitHub Repository Settings → Secrets 中添加 `ANDROID_KEYSTORE_BASE64`（alias 为 `upload`）、`STORE_PASSWORD` 与 `KEY_PASSWORD`。
+
 ---
 
 ## 权限说明
 
-- **录音权限 (`RECORD_AUDIO`)**：仅在使用「分贝仪」工具时动态申请，用于实时采集环境音量。
+- **网络权限 (`INTERNET`, `ACCESS_NETWORK_STATE`)**：仅用于「联网」标签页内用户主动触发的公共接口查询与状态感知；「单机」标签页内 46 项效率工具与小游戏全程零网络依赖。
+- **录音权限 (`RECORD_AUDIO`)**：仅在使用「分贝仪」工具时动态申请，用于实时采集环境音量，不录音也不保存文件。
 - **媒体选择**：使用 Android 系统原生的 `PickVisualMedia` / `PickMultipleVisualMedia` 选择相册图片，无需申请读写外部存储权限。
-- **网络权限**：本应用无需联网权限，全部功能可完全离线使用。

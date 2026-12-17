@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -24,6 +25,8 @@ class PreferencesRepository(private val context: Context) {
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val HAPTIC_ENABLED = booleanPreferencesKey("haptic_enabled")
         val GAME_SCORES = stringPreferencesKey("game_high_scores")
+        val CACHED_RATES_JSON = stringPreferencesKey("cached_rates_json")
+        val CACHED_RATES_TIME = longPreferencesKey("cached_rates_time")
     }
 
     private val defaultFavorites = setOf(
@@ -57,6 +60,10 @@ class PreferencesRepository(private val context: Context) {
 
     val gameHighScores: Flow<Map<String, Int>> = context.toolboxDataStore.data.map { prefs ->
         parseScoresMap(prefs[Keys.GAME_SCORES].orEmpty())
+    }
+
+    val cachedRatesSnapshot: Flow<Pair<String?, Long>> = context.toolboxDataStore.data.map { prefs ->
+        prefs[Keys.CACHED_RATES_JSON] to (prefs[Keys.CACHED_RATES_TIME] ?: 0L)
     }
 
     suspend fun toggleFavorite(toolKey: String) {
@@ -122,6 +129,20 @@ class PreferencesRepository(private val context: Context) {
     suspend fun clearGameScores() {
         context.toolboxDataStore.edit { prefs ->
             prefs.remove(Keys.GAME_SCORES)
+        }
+    }
+
+    suspend fun saveCachedRates(json: String, updatedAtMillis: Long) {
+        context.toolboxDataStore.edit { prefs ->
+            prefs[Keys.CACHED_RATES_JSON] = json
+            prefs[Keys.CACHED_RATES_TIME] = updatedAtMillis
+        }
+    }
+
+    suspend fun clearCachedRates() {
+        context.toolboxDataStore.edit { prefs ->
+            prefs.remove(Keys.CACHED_RATES_JSON)
+            prefs.remove(Keys.CACHED_RATES_TIME)
         }
     }
 

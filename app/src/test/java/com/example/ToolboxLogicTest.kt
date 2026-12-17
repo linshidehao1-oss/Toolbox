@@ -3,6 +3,11 @@ package com.example
 import androidx.compose.ui.graphics.Color
 import com.example.model.ToolCategory
 import com.example.model.ToolboxCatalog
+import com.example.network.CityGeoItem
+import com.example.network.OnlineExtraParsers
+import com.example.network.OnlinePayloadParsers
+import com.example.network.SafeUrlValidator
+import com.example.network.mergeCurrencyList
 import com.example.ui.screens.tools.efficiency.BitWidth
 import com.example.ui.screens.tools.efficiency.CompareDimension
 import com.example.ui.screens.tools.efficiency.CompareItem
@@ -96,16 +101,28 @@ class ToolboxLogicTest {
     }
 
     @Test
-    fun catalog_hasAll46ToolsAcross4Categories() {
-        assertEquals(46, ToolboxCatalog.allTools.size)
+    fun catalog_separates46OfflineToolsAnd12OnlineToolsAcross4Categories() {
+        assertEquals(46, ToolboxCatalog.offlineTools.size)
+        assertEquals(12, ToolboxCatalog.onlineTools.size)
+        assertEquals(58, ToolboxCatalog.allTools.size)
         assertEquals(12, ToolboxCatalog.efficiencyTools.size)
         assertEquals(14, ToolboxCatalog.lifeTools.size)
         assertEquals(10, ToolboxCatalog.quickTools.size)
         assertEquals(10, ToolboxCatalog.gameTools.size)
         assertEquals(ToolCategory.LIFE, ToolCategory.fromKey("life"))
         assertEquals(ToolCategory.GAMES, ToolCategory.fromKey("games"))
+        assertEquals(ToolCategory.ONLINE_NET, ToolCategory.fromKey("online_net"))
+        assertEquals(ToolCategory.ONLINE_FINANCE_LIFE, ToolCategory.fromKey("online_life"))
+        assertEquals(ToolCategory.ONLINE_KNOWLEDGE, ToolCategory.fromKey("online_knowledge"))
+        assertEquals(ToolCategory.ONLINE_EXPLORE, ToolCategory.fromKey("online_explore"))
         assertEquals(14, ToolboxCatalog.toolsForCategory(ToolCategory.LIFE).size)
         assertEquals(10, ToolboxCatalog.toolsForCategory(ToolCategory.GAMES).size)
+        assertEquals(3, ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_NET).size)
+        assertEquals(3, ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_FINANCE_LIFE).size)
+        assertEquals(3, ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_KNOWLEDGE).size)
+        assertEquals(3, ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_EXPLORE).size)
+        assertTrue(ToolboxCatalog.onlineTools.all { it.isOnlineOnly })
+        assertTrue(ToolboxCatalog.offlineTools.none { it.isOnlineOnly })
     }
 
     @Test
@@ -228,5 +245,135 @@ class ToolboxLogicTest {
         val clearStep = revealMineCell(tinyBoard, gridSize = 3, index = 8)
         assertFalse(clearStep.hitMine)
         assertTrue(clearStep.won)
+    }
+
+    @Test
+    fun safeUrlValidator_blocksSchemesAndPrivateIps() {
+        assertTrue(SafeUrlValidator.normalizeAndValidateHttpUrl("file:///etc/passwd").isFailure)
+        assertTrue(SafeUrlValidator.normalizeAndValidateHttpUrl("javascript:alert(1)").isFailure)
+        assertTrue(SafeUrlValidator.normalizeAndValidateHttpUrl("http://localhost:8080/test").isFailure)
+        assertTrue(SafeUrlValidator.normalizeAndValidateHttpUrl("https://user:pass@example.com").isFailure)
+        assertTrue(SafeUrlValidator.normalizeAndValidateHttpUrl("example.com/path").isSuccess)
+
+        assertTrue(SafeUrlValidator.validateSanitizedPingHost("localhost").isFailure)
+        assertTrue(SafeUrlValidator.validateSanitizedPingHost("api.example.local").isFailure)
+        assertEquals("github.com", SafeUrlValidator.validateSanitizedPingHost("https://github.com/org/repo").getOrNull())
+
+        assertFalse(SafeUrlValidator.isPublicInetAddress(java.net.InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))))
+        assertFalse(SafeUrlValidator.isPublicInetAddress(java.net.InetAddress.getByAddress(byteArrayOf(10, 0, 0, 1))))
+        assertFalse(SafeUrlValidator.isPublicInetAddress(java.net.InetAddress.getByAddress(byteArrayOf(172.toByte(), 16, 0, 5))))
+        assertFalse(SafeUrlValidator.isPublicInetAddress(java.net.InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 1, 1))))
+        assertFalse(SafeUrlValidator.isPublicInetAddress(java.net.InetAddress.getByAddress(byteArrayOf(169.toByte(), 254.toByte(), 169.toByte(), 254.toByte()))))
+        assertFalse(SafeUrlValidator.isPublicInetAddress(java.net.InetAddress.getByAddress(byteArrayOf(100, 64, 0, 1))))
+        assertTrue(SafeUrlValidator.isPublicInetAddress(java.net.InetAddress.getByAddress(byteArrayOf(1, 1, 1, 1))))
+        assertTrue(SafeUrlValidator.isPublicInetAddress(java.net.InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8))))
+    }
+
+    @Test
+    fun onlineParsers_parsePublicApiPayloadsAndCrossRates() {
+        val frankfurterJson = """
+            {"amount":1.0,"base":"CNY","date":"2026-12-17","rates":{"USD":0.14,"EUR":0.13,"JPY":21.0}}
+        """.trimIndent()
+        val snap = OnlinePayloadParsers.parseFrankfurterRatesJson(frankfurterJson, 123456L)!!
+        assertEquals("CNY", snap.base)
+        assertEquals(14.0, OnlinePayloadParsers.computeCrossRate(100.0, "CNY", "USD", snap)!!, 0.001)
+        assertEquals(15000.0, OnlinePayloadParsers.computeCrossRate(100.0, "USD", "JPY", snap)!!, 0.01)
+
+        val encoded = OnlinePayloadParsers.encodeSnapshot(snap)
+        val decoded = OnlinePayloadParsers.decodeSnapshot(encoded)!!
+        assertEquals(snap.base, decoded.base)
+        assertEquals(snap.rates["JPY"]!!, decoded.rates["JPY"]!!, 0.0001)
+
+        val hitokoto = OnlinePayloadParsers.parseHitokotoJson(
+            """{"hitokoto":"保持热爱，奔赴山海。","from":"轻巧工具箱","from_who":"开源","type":"d"}"""
+        )!!
+        assertEquals("保持热爱，奔赴山海。", hitokoto.text)
+        assertEquals("文学", hitokoto.categoryLabel)
+
+        val events = OnlinePayloadParsers.parseOnThisDayJson(
+            """{"events":[{"year":1903,"text":"Wright brothers flight","pages":[{"normalizedtitle":"Wright_brothers"}]}]}""",
+            "en"
+        )
+        assertEquals(1, events.size)
+        assertEquals(1903, events[0].year)
+        assertEquals("Wright brothers", events[0].title)
+
+        val dict = OnlinePayloadParsers.parseDictionaryJson(
+            """[{"word":"hello","phonetic":"/həˈləʊ/","meanings":[{"partOfSpeech":"exclamation","definitions":[{"definition":"used as a greeting","example":"hello there!"}]}]}]"""
+        )!!
+        assertEquals("hello", dict.word)
+        assertEquals("/həˈləʊ/", dict.phonetic)
+        assertEquals(1, dict.meanings.size)
+
+        val title = OnlinePayloadParsers.extractHtmlTitle("<html><head><title>Open Source &amp; Kotlin</title></head></html>")
+        assertEquals("Open Source & Kotlin", title)
+
+        val cleanedUrl = OnlinePayloadParsers.stripTrackingParams("https://example.com/post?id=42&utm_source=x&fbclid=abc&spm=123")
+        assertEquals("https://example.com/post?id=42", cleanedUrl)
+
+        val openErSnap = OnlinePayloadParsers.parseOpenErRatesJson(
+            """{"result":"success","base_code":"USD","time_last_update_utc":"Thu, 17 Dec 2026","rates":{"USD":1.0,"CNY":7.1,"ZZZ":12.34}}""",
+            999L
+        )!!
+        assertTrue(mergeCurrencyList(openErSnap).any { it.code == "ZZZ" })
+    }
+
+    @Test
+    fun onlineExtraParsers_parseDnsWeatherHolidayBooksGithubPackagesAndQuakes() {
+        val dns = OnlineExtraParsers.parseDohDnsJson(
+            """{"Status":0,"Answer":[{"name":"github.com.","type":1,"TTL":60,"data":"140.82.112.4"}]}""",
+            "github.com",
+            "Cloudflare DoH"
+        )!!
+        assertEquals(0, dns.status)
+        assertEquals(1, dns.records.size)
+        assertEquals("A", dns.records[0].typeLabel)
+        assertEquals("140.82.112.4", dns.records[0].data)
+
+        val cities = OnlineExtraParsers.parseGeocodingJson(
+            """{"results":[{"name":"Shanghai","country":"China","admin1":"Shanghai","latitude":31.22,"longitude":121.46,"timezone":"Asia/Shanghai"}]}"""
+        )
+        assertEquals(1, cities.size)
+        val weather = OnlineExtraParsers.parseWeatherForecastBundle(
+            forecastBody = """{"current":{"temperature_2m":18.5,"apparent_temperature":17.2,"relative_humidity_2m":60,"wind_speed_10m":12.0,"weather_code":1},"hourly":{"time":["2026-12-17T10:00"],"temperature_2m":[18.5],"weather_code":[1]},"daily":{"time":["2026-12-17"],"temperature_2m_max":[20.0],"temperature_2m_min":[11.0],"weather_code":[1],"precipitation_probability_max":[10]}}""",
+            airBody = """{"current":{"european_aqi":32,"pm2_5":11.4}}""",
+            city = CityGeoItem("Shanghai", "China", "Shanghai", 31.22, 121.46, "Asia/Shanghai"),
+            useFahrenheit = false
+        )!!
+        assertEquals(18.5, weather.currentTemp, 0.01)
+        assertEquals(32, weather.euAqi)
+        assertEquals(1, weather.daily7.size)
+
+        val holidays = OnlineExtraParsers.parsePublicHolidaysJson(
+            """[{"date":"2026-01-01","localName":"元旦","name":"New Year's Day","global":true}]"""
+        )
+        assertEquals(1, holidays.size)
+        assertEquals("元旦", holidays[0].localName)
+
+        val books = OnlineExtraParsers.parseOpenLibrarySearchJson(
+            """{"docs":[{"title":"Clean Code","author_name":["Robert C. Martin"],"first_publish_year":2008,"isbn":["9780132350884"],"publisher":["Prentice Hall"]}]}"""
+        )
+        assertEquals(1, books.size)
+        assertEquals("Clean Code", books[0].title)
+        assertEquals("9780132350884", books[0].isbn)
+
+        val repos = OnlineExtraParsers.parseGithubReposJson(
+            """{"items":[{"full_name":"JetBrains/kotlin","description":"The Kotlin Programming Language","stargazers_count":50000,"forks_count":5800,"language":"Kotlin","license":{"spdx_id":"Apache-2.0"},"html_url":"https://github.com/JetBrains/kotlin"}]}"""
+        )
+        assertEquals(1, repos.size)
+        assertEquals("JetBrains/kotlin", repos[0].fullName)
+        assertEquals("Apache-2.0", repos[0].licenseName)
+
+        val npmPkg = OnlineExtraParsers.parseNpmPackageJson(
+            """{"name":"axios","dist-tags":{"latest":"1.7.9"},"description":"Promise based HTTP client","license":"MIT","homepage":"https://axios-http.com"}"""
+        )!!
+        assertEquals("1.7.9", npmPkg.version)
+
+        val quakes = OnlineExtraParsers.parseUsgsEarthquakeJson(
+            """{"features":[{"id":"us123","properties":{"mag":6.1,"place":"120 km E of Tokyo","time":1700000000000,"tsunami":0,"url":"https://earthquake.usgs.gov/earthquakes/eventpage/us123"},"geometry":{"coordinates":[141.0,35.5,35.2]}}]}"""
+        )
+        assertEquals(1, quakes.size)
+        assertEquals(6.1, quakes[0].magnitude, 0.01)
+        assertEquals(35.2, quakes[0].depthKm, 0.01)
     }
 }

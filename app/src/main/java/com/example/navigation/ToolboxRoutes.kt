@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 object HomeRoute
 
 @Serializable
+object OnlineRoute
+
+@Serializable
 object FavoritesRoute
 
 @Serializable

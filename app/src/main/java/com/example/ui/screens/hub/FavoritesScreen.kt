@@ -166,7 +166,7 @@ fun FavoritesScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "在首页长按工具卡片，或点击工具页右上角星标即可加入常用",
+                                text = "在「单机」或「联网」页长按工具卡片，或点击工具页右上角星标即可加入常用",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -175,7 +175,7 @@ fun FavoritesScreen(
                                 onClick = onNavigateHome,
                                 modifier = Modifier.testTag("go_home_from_favorites")
                             ) {
-                                Text("去首页逛逛")
+                                Text("去单机模块逛逛")
                             }
                         }
                     }
@@ -214,10 +214,29 @@ fun FavoritesScreen(
                             }
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = tool.title,
-                                    style = MaterialTheme.typography.titleMedium
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = tool.title,
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    if (tool.isOnlineOnly) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "联网",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
+                                }
                                 Text(
                                     text = tool.subtitle,
                                     style = MaterialTheme.typography.bodySmall,

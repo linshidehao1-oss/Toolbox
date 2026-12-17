@@ -1,18 +1,23 @@
 package com.example.model
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.AvTimer
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.CurrencyYen
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.ExposurePlus1
@@ -23,12 +28,18 @@ import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Highlight
+import androidx.compose.material.icons.rounded.HistoryEdu
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.RocketLaunch
@@ -36,11 +47,13 @@ import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Scoreboard
 import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
@@ -48,6 +61,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material.icons.rounded.ViewStream
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.ui.theme.AccentAmber
@@ -75,7 +89,8 @@ enum class ToolCategory(
     val key: String,
     val title: String,
     val englishTag: String,
-    val description: String
+    val description: String,
+    val isOnlineCategory: Boolean = false
 ) {
     EFFICIENCY(
         key = "efficiency",
@@ -100,6 +115,34 @@ enum class ToolCategory(
         title = "小游戏 · games",
         englishTag = "games",
         description = "袋鼠酷跑、2048、贪吃蛇、扫雷等离线休闲解压游戏"
+    ),
+    ONLINE_NET(
+        key = "online_net",
+        title = "网络与极客 · net",
+        englishTag = "net",
+        description = "公网IP定位、多端口测速、DNS/WHOIS与短链安全还原",
+        isOnlineCategory = true
+    ),
+    ONLINE_FINANCE_LIFE(
+        key = "online_life",
+        title = "天气与生活 · life",
+        englishTag = "life",
+        description = "全币种实时汇率、全球城市天气空气与国际节假日时区",
+        isOnlineCategory = true
+    ),
+    ONLINE_KNOWLEDGE(
+        key = "online_knowledge",
+        title = "阅读与百科 · knowledge",
+        englishTag = "knowledge",
+        description = "多语自由互译词典、维基百科、一言历史与图书文献检索",
+        isOnlineCategory = true
+    ),
+    ONLINE_EXPLORE(
+        key = "online_explore",
+        title = "开源与探索 · explore",
+        englishTag = "explore",
+        description = "GitHub开源仓库雷达、npm/PyPI/Maven查版本与全球地震速报",
+        isOnlineCategory = true
     );
 
     companion object {
@@ -153,7 +196,19 @@ enum class ToolId(val key: String) {
     GAME_WHACK_A_MOLE("game_whack_a_mole"),
     GAME_MEMORY_SIMON("game_memory_simon"),
     GAME_TETRIS("game_tetris"),
-    GAME_SPACE_SHOOTER("game_space_shooter");
+    GAME_SPACE_SHOOTER("game_space_shooter"),
+    ONLINE_CURRENCY("online_currency"),
+    ONLINE_NET_DIAG("online_net_diag"),
+    ONLINE_DAILY_DIGEST("online_daily_digest"),
+    ONLINE_URL_EXPAND("online_url_expand"),
+    ONLINE_DICT_WIKI("online_dict_wiki"),
+    ONLINE_DNS_WHOIS("online_dns_whois"),
+    ONLINE_WEATHER("online_weather"),
+    ONLINE_HOLIDAY_CAL("online_holiday_cal"),
+    ONLINE_BOOK_ISBN("online_book_isbn"),
+    ONLINE_GITHUB_RADAR("online_github_radar"),
+    ONLINE_PKG_QUERY("online_pkg_query"),
+    ONLINE_EARTHQUAKE("online_earthquake");
 
     companion object {
         fun fromKey(key: String): ToolId? = entries.find { it.key == key }
@@ -167,7 +222,8 @@ data class ToolSpec(
     val category: ToolCategory,
     val icon: ImageVector,
     val tintColor: Color,
-    val badgeBgColor: Color
+    val badgeBgColor: Color,
+    val isOnlineOnly: Boolean = false
 )
 
 object ToolboxCatalog {
@@ -590,19 +646,158 @@ object ToolboxCatalog {
             icon = Icons.Rounded.RocketLaunch,
             tintColor = AccentSky,
             badgeBgColor = AccentSkySoft
+        ),
+
+        // 网络与极客 · net (3 online tools)
+        ToolSpec(
+            id = ToolId.ONLINE_NET_DIAG,
+            title = "网络测速与诊断",
+            subtitle = "任意IP归属、自选端口延迟与多档测速",
+            category = ToolCategory.ONLINE_NET,
+            icon = Icons.Rounded.NetworkCheck,
+            tintColor = AccentSky,
+            badgeBgColor = AccentSkySoft,
+            isOnlineOnly = true
+        ),
+        ToolSpec(
+            id = ToolId.ONLINE_DNS_WHOIS,
+            title = "DNS 解析与 WHOIS",
+            subtitle = "DoH多记录查询与RDAP域名注册档案",
+            category = ToolCategory.ONLINE_NET,
+            icon = Icons.Rounded.Dns,
+            tintColor = AccentCyan,
+            badgeBgColor = AccentCyanSoft,
+            isOnlineOnly = true
+        ),
+        ToolSpec(
+            id = ToolId.ONLINE_URL_EXPAND,
+            title = "短链展开与扫码",
+            subtitle = "相册解码、追踪参数清理与逐跳链路",
+            category = ToolCategory.ONLINE_NET,
+            icon = Icons.Rounded.Link,
+            tintColor = AccentViolet,
+            badgeBgColor = AccentVioletSoft,
+            isOnlineOnly = true
+        ),
+
+        // 天气与生活 · life (3 online tools)
+        ToolSpec(
+            id = ToolId.ONLINE_CURRENCY,
+            title = "全币种实时汇率",
+            subtitle = "150+国际货币自由搜索互转与离线缓存",
+            category = ToolCategory.ONLINE_FINANCE_LIFE,
+            icon = Icons.Rounded.CurrencyExchange,
+            tintColor = AccentEmerald,
+            badgeBgColor = AccentEmeraldSoft,
+            isOnlineOnly = true
+        ),
+        ToolSpec(
+            id = ToolId.ONLINE_WEATHER,
+            title = "全球天气与空气",
+            subtitle = "自由搜索城市、24h趋势、7日预报与AQI",
+            category = ToolCategory.ONLINE_FINANCE_LIFE,
+            icon = Icons.Rounded.WbSunny,
+            tintColor = AccentOrange,
+            badgeBgColor = AccentOrangeSoft,
+            isOnlineOnly = true
+        ),
+        ToolSpec(
+            id = ToolId.ONLINE_HOLIDAY_CAL,
+            title = "全球节假日与时区",
+            subtitle = "百国公休日查询与世界多地实时时间",
+            category = ToolCategory.ONLINE_FINANCE_LIFE,
+            icon = Icons.Rounded.CalendarMonth,
+            tintColor = AccentRose,
+            badgeBgColor = AccentRoseSoft,
+            isOnlineOnly = true
+        ),
+
+        // 阅读与百科 · knowledge (3 online tools)
+        ToolSpec(
+            id = ToolId.ONLINE_DICT_WIKI,
+            title = "词典翻译与百科",
+            subtitle = "25+语种自由互译、词典释义与多语百科",
+            category = ToolCategory.ONLINE_KNOWLEDGE,
+            icon = Icons.AutoMirrored.Rounded.MenuBook,
+            tintColor = BrandIndigo,
+            badgeBgColor = BrandIndigoContainer,
+            isOnlineOnly = true
+        ),
+        ToolSpec(
+            id = ToolId.ONLINE_DAILY_DIGEST,
+            title = "每日一言与历史今天",
+            subtitle = "12类一言语录与任意日期维基历史档案",
+            category = ToolCategory.ONLINE_KNOWLEDGE,
+            icon = Icons.Rounded.HistoryEdu,
+            tintColor = AccentAmber,
+            badgeBgColor = AccentAmberSoft,
+            isOnlineOnly = true
+        ),
+        ToolSpec(
+            id = ToolId.ONLINE_BOOK_ISBN,
+            title = "图书 ISBN 与文献检索",
+            subtitle = "OpenLibrary书籍检索与Crossref论文DOI",
+            category = ToolCategory.ONLINE_KNOWLEDGE,
+            icon = Icons.Rounded.AutoStories,
+            tintColor = AccentSlate,
+            badgeBgColor = AccentSlateSoft,
+            isOnlineOnly = true
+        ),
+
+        // 开源与探索 · explore (3 online tools)
+        ToolSpec(
+            id = ToolId.ONLINE_GITHUB_RADAR,
+            title = "GitHub 开源雷达",
+            subtitle = "自由搜索仓库、语言排序筛选与Release版本",
+            category = ToolCategory.ONLINE_EXPLORE,
+            icon = Icons.Rounded.Terminal,
+            tintColor = BrandIndigo,
+            badgeBgColor = BrandIndigoContainer,
+            isOnlineOnly = true
+        ),
+        ToolSpec(
+            id = ToolId.ONLINE_PKG_QUERY,
+            title = "开源包版本检索",
+            subtitle = "npm / PyPI / Maven Central 最新包与协议",
+            category = ToolCategory.ONLINE_EXPLORE,
+            icon = Icons.Rounded.Inventory2,
+            tintColor = AccentEmerald,
+            badgeBgColor = AccentEmeraldSoft,
+            isOnlineOnly = true
+        ),
+        ToolSpec(
+            id = ToolId.ONLINE_EARTHQUAKE,
+            title = "全球实时地震速报",
+            subtitle = "USGS震级时间自由筛选与海啸预警监测",
+            category = ToolCategory.ONLINE_EXPLORE,
+            icon = Icons.Rounded.Sensors,
+            tintColor = AccentCoral,
+            badgeBgColor = AccentCoralSoft,
+            isOnlineOnly = true
         )
     )
+
+    val offlineTools: List<ToolSpec> = allTools.filter { !it.isOnlineOnly }
+    val onlineTools: List<ToolSpec> = allTools.filter { it.isOnlineOnly }
 
     val efficiencyTools: List<ToolSpec> = allTools.filter { it.category == ToolCategory.EFFICIENCY }
     val lifeTools: List<ToolSpec> = allTools.filter { it.category == ToolCategory.LIFE }
     val quickTools: List<ToolSpec> = allTools.filter { it.category == ToolCategory.QUICK_TOOLS }
     val gameTools: List<ToolSpec> = allTools.filter { it.category == ToolCategory.GAMES }
+    val onlineNetTools: List<ToolSpec> = allTools.filter { it.category == ToolCategory.ONLINE_NET }
+    val onlineFinanceLifeTools: List<ToolSpec> = allTools.filter { it.category == ToolCategory.ONLINE_FINANCE_LIFE }
+    val onlineKnowledgeTools: List<ToolSpec> = allTools.filter { it.category == ToolCategory.ONLINE_KNOWLEDGE }
+    val onlineExploreTools: List<ToolSpec> = allTools.filter { it.category == ToolCategory.ONLINE_EXPLORE }
 
     fun toolsForCategory(category: ToolCategory): List<ToolSpec> = when (category) {
         ToolCategory.EFFICIENCY -> efficiencyTools
         ToolCategory.LIFE -> lifeTools
         ToolCategory.QUICK_TOOLS -> quickTools
         ToolCategory.GAMES -> gameTools
+        ToolCategory.ONLINE_NET -> onlineNetTools
+        ToolCategory.ONLINE_FINANCE_LIFE -> onlineFinanceLifeTools
+        ToolCategory.ONLINE_KNOWLEDGE -> onlineKnowledgeTools
+        ToolCategory.ONLINE_EXPLORE -> onlineExploreTools
     }
 
     fun findById(toolId: ToolId): ToolSpec = allTools.first { it.id == toolId }

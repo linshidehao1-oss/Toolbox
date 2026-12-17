@@ -97,6 +97,12 @@ fun HomeScreen(
                 it.subtitle.contains(query, ignoreCase = true)
         }
     }
+    val filteredOnline = if (query.isEmpty()) emptyList() else {
+        ToolboxCatalog.onlineTools.filter {
+            it.title.contains(query, ignoreCase = true) ||
+                it.subtitle.contains(query, ignoreCase = true)
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -125,8 +131,8 @@ fun HomeScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                                text = "${stringResource(R.string.app_name)} · 单机",
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onBackground
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -137,7 +143,7 @@ fun HomeScreen(
                                     .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = "${ToolboxCatalog.allTools.size - ToolboxCatalog.gameTools.size} 工具 · ${ToolboxCatalog.gameTools.size} 游戏",
+                                    text = "${ToolboxCatalog.offlineTools.size - ToolboxCatalog.gameTools.size} 工具 · ${ToolboxCatalog.gameTools.size} 游戏",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
@@ -208,7 +214,7 @@ fun HomeScreen(
                     // Balanced 4-module Hub
                     item {
                         Text(
-                            text = "四大纯离线模块 · 点击进入",
+                            text = "四大纯离线单机模块 · 零网随时可用",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 2.dp)
@@ -330,7 +336,21 @@ fun HomeScreen(
                         }
                     }
 
-                    if (filteredEfficiency.isEmpty() && filteredLife.isEmpty() && filteredQuick.isEmpty() && filteredGames.isEmpty()) {
+                    if (filteredOnline.isNotEmpty()) {
+                        item { SectionHeader(title = stringResource(R.string.section_online), hint = "${filteredOnline.size} 项") }
+                        val rows = filteredOnline.chunked(searchColumns)
+                        items(rows.size) { rowIndex ->
+                            ToolSearchRow(
+                                rowItems = rows[rowIndex],
+                                totalCols = searchColumns,
+                                uiState = uiState,
+                                onOpenTool = onOpenTool,
+                                onToggleFavorite = onToggleFavorite
+                            )
+                        }
+                    }
+
+                    if (filteredEfficiency.isEmpty() && filteredLife.isEmpty() && filteredQuick.isEmpty() && filteredGames.isEmpty() && filteredOnline.isEmpty()) {
                         item {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
