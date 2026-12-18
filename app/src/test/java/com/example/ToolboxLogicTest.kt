@@ -6,6 +6,7 @@ import com.example.model.ToolboxCatalog
 import com.example.network.CityGeoItem
 import com.example.network.OnlineExtraParsers
 import com.example.network.OnlinePayloadParsers
+import com.example.network.OnlinePhase2Parsers
 import com.example.network.SafeUrlValidator
 import com.example.network.mergeCurrencyList
 import com.example.ui.screens.tools.efficiency.BitWidth
@@ -101,10 +102,10 @@ class ToolboxLogicTest {
     }
 
     @Test
-    fun catalog_separates46OfflineToolsAnd12OnlineToolsAcross4Categories() {
+    fun catalog_separates46OfflineToolsAnd20OnlineToolsAcross4Categories() {
         assertEquals(46, ToolboxCatalog.offlineTools.size)
-        assertEquals(12, ToolboxCatalog.onlineTools.size)
-        assertEquals(58, ToolboxCatalog.allTools.size)
+        assertEquals(20, ToolboxCatalog.onlineTools.size)
+        assertEquals(66, ToolboxCatalog.allTools.size)
         assertEquals(12, ToolboxCatalog.efficiencyTools.size)
         assertEquals(14, ToolboxCatalog.lifeTools.size)
         assertEquals(10, ToolboxCatalog.quickTools.size)
@@ -117,10 +118,10 @@ class ToolboxLogicTest {
         assertEquals(ToolCategory.ONLINE_EXPLORE, ToolCategory.fromKey("online_explore"))
         assertEquals(14, ToolboxCatalog.toolsForCategory(ToolCategory.LIFE).size)
         assertEquals(10, ToolboxCatalog.toolsForCategory(ToolCategory.GAMES).size)
-        assertEquals(3, ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_NET).size)
-        assertEquals(3, ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_FINANCE_LIFE).size)
-        assertEquals(3, ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_KNOWLEDGE).size)
-        assertEquals(3, ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_EXPLORE).size)
+        assertEquals(5, ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_NET).size)
+        assertEquals(5, ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_FINANCE_LIFE).size)
+        assertEquals(5, ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_KNOWLEDGE).size)
+        assertEquals(5, ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_EXPLORE).size)
         assertTrue(ToolboxCatalog.onlineTools.all { it.isOnlineOnly })
         assertTrue(ToolboxCatalog.offlineTools.none { it.isOnlineOnly })
     }
@@ -299,10 +300,11 @@ class ToolboxLogicTest {
         assertEquals("Wright brothers", events[0].title)
 
         val dict = OnlinePayloadParsers.parseDictionaryJson(
-            """[{"word":"hello","phonetic":"/həˈləʊ/","meanings":[{"partOfSpeech":"exclamation","definitions":[{"definition":"used as a greeting","example":"hello there!"}]}]}]"""
+            """[{"word":"hello","phonetic":"/həˈləʊ/","phonetics":[{"text":"/həˈləʊ/","audio":"//ssl.gstatic.com/dictionary/static/sounds/20200429/hello--_gb_1.mp3"}],"meanings":[{"partOfSpeech":"exclamation","definitions":[{"definition":"used as a greeting","example":"hello there!"}]}]}]"""
         )!!
         assertEquals("hello", dict.word)
         assertEquals("/həˈləʊ/", dict.phonetic)
+        assertEquals("https://ssl.gstatic.com/dictionary/static/sounds/20200429/hello--_gb_1.mp3", dict.audioUrl)
         assertEquals(1, dict.meanings.size)
 
         val title = OnlinePayloadParsers.extractHtmlTitle("<html><head><title>Open Source &amp; Kotlin</title></head></html>")
@@ -375,5 +377,94 @@ class ToolboxLogicTest {
         assertEquals(1, quakes.size)
         assertEquals(6.1, quakes[0].magnitude, 0.01)
         assertEquals(35.2, quakes[0].depthKm, 0.01)
+    }
+
+    @Test
+    fun onlinePhase2Parsers_parseHistoryFoodCountriesRssArxivOsvMusicHnAndSpace() {
+        val hist = OnlinePhase2Parsers.parseFrankfurterHistoryJson(
+            """{"rates":{"2026-12-02":{"CNY":7.12},"2026-12-01":{"CNY":7.10}}}""",
+            "CNY"
+        )
+        assertEquals(2, hist.size)
+        assertEquals("2026-12-01", hist[0].date)
+        assertEquals(7.10, hist[0].rate, 0.001)
+
+        val food = OnlinePhase2Parsers.parseOpenFoodFactsProductJson(
+            """{"status":1,"code":"3017620422003","product":{"product_name":"Nutella","brands":"Ferrero","nutriscore_grade":"e","nutriments":{"energy-kcal_100g":539,"sugars_100g":56.3}}}"""
+        )!!
+        assertEquals("Nutella", food.name)
+        assertEquals("E", food.nutriScore)
+        assertEquals(539.0, food.caloriesKcal!!, 0.1)
+
+        val countries = OnlinePhase2Parsers.parseRestCountriesJson(
+            """[{"name":{"common":"Japan"},"translations":{"zho":{"common":"日本"}},"cca2":"JP","flag":"🇯🇵","capital":["Tokyo"],"region":"Asia","subregion":"Eastern Asia","population":125000000,"area":377930.0,"idd":{"root":"+8","suffixes":["1"]},"currencies":{"JPY":{"name":"Japanese yen"}},"languages":{"jpn":"Japanese"},"timezones":["UTC+09:00"],"car":{"side":"left"}}]"""
+        )
+        assertEquals(1, countries.size)
+        assertEquals("日本", countries[0].zhName)
+        assertEquals("+81", countries[0].callingCode)
+        assertEquals("靠左行驶", countries[0].drivingSide)
+
+        val rssXml = """
+            <!DOCTYPE rss [<!ENTITY xxe "bad">]>
+            <rss version="2.0"><channel><item>
+            <title>Kotlin 2.4 &amp; Compose</title>
+            <link>https://kotlinlang.org/news</link>
+            <pubDate>Tue, 15 Dec 2026</pubDate>
+            <description>&lt;p&gt;Fast UI framework&lt;/p&gt;</description>
+            </item></channel></rss>
+        """.trimIndent()
+        val rssItems = OnlinePhase2Parsers.parseRssOrAtomXml(rssXml)
+        assertEquals(1, rssItems.size)
+        assertEquals("Kotlin 2.4 & Compose", rssItems[0].title)
+        assertEquals("Fast UI framework", rssItems[0].summary)
+
+        val arxivXml = """
+            <feed xmlns="http://www.w3.org/2005/Atom"><entry>
+            <id>http://arxiv.org/abs/2601.00001v1</id>
+            <title>  Attention Is All You Need  </title>
+            <summary>We propose Transformer.</summary>
+            <published>2026-01-01T00:00:00Z</published>
+            <author><name>Ashish Vaswani</name></author>
+            <category term="cs.AI" />
+            <link title="pdf" href="https://arxiv.org/pdf/2601.00001v1" />
+            </entry></feed>
+        """.trimIndent()
+        val arxiv = OnlinePhase2Parsers.parseArxivAtomXml(arxivXml)
+        assertEquals(1, arxiv.size)
+        assertEquals("2601.00001v1", arxiv[0].id)
+        assertEquals("cs.AI", arxiv[0].primaryCategory)
+
+        val vulns = OnlinePhase2Parsers.parseOsvQueryJson(
+            """{"vulns":[{"id":"GHSA-1234","summary":"SSRF issue","database_specific":{"severity":"HIGH"},"aliases":["CVE-2026-0001"]}]}"""
+        )
+        assertEquals(1, vulns.size)
+        assertEquals("GHSA-1234", vulns[0].id)
+        assertEquals("HIGH", vulns[0].severityLabel)
+
+        val tracks = OnlinePhase2Parsers.parseItunesSearchJson(
+            """{"results":[{"trackName":"Mojito","artistName":"Jay Chou","collectionName":"Greatest Works","previewUrl":"https://audio-ssl.itunes.apple.com/test.m4a","primaryGenreName":"Mandopop","trackTimeMillis":185000,"releaseDate":"2020-06-12T07:00:00Z"}]}"""
+        )
+        assertEquals(1, tracks.size)
+        assertEquals("Mojito", tracks[0].trackName)
+        assertEquals(185, tracks[0].durationSec)
+
+        assertEquals(listOf(101L, 102L), OnlinePhase2Parsers.parseHnIdList("[101, 102]"))
+        val hnStory = OnlinePhase2Parsers.parseHnStoryJson(
+            """{"id":101,"title":"Show HN: Open Source Toolbox","url":"https://github.com/test","by":"dev","score":256,"descendants":42,"time":1700000000,"kids":[201]}"""
+        )!!
+        assertEquals("Show HN: Open Source Toolbox", hnStory.title)
+        assertEquals(256, hnStory.score)
+
+        val iss = OnlinePhase2Parsers.parseIssPositionJson(
+            """{"latitude":31.2,"longitude":121.4,"altitude":418.5,"velocity":27580.0,"visibility":"daylight","timestamp":1700000000}"""
+        )!!
+        assertEquals(31.2, iss.latitude, 0.01)
+        assertEquals(418.5, iss.altitudeKm, 0.1)
+
+        val launches = OnlinePhase2Parsers.parseSpaceDevsLaunchesJson(
+            """{"results":[{"name":"Falcon 9 | Starlink","status":{"name":"Go for Launch"},"net":"2026-12-20T12:00:00Z","launch_service_provider":{"name":"SpaceX"},"pad":{"name":"LC-39A","location":{"name":"Kennedy Space Center"}}}]}"""
+        )
+        assertEquals(1, launches.size)
+        assertEquals("SpaceX", launches[0].provider)
     }
 }

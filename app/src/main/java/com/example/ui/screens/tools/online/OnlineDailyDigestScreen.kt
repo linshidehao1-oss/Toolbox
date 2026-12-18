@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.ChevronLeft
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -67,6 +69,7 @@ import com.example.network.HitokotoQuote
 import com.example.network.OnThisDayEvent
 import com.example.network.OnlineToolkitRepository
 import com.example.ui.components.ToolTopAppBar
+import com.example.util.rememberOnlineSpeechPlayer
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -84,6 +87,7 @@ fun OnlineDailyDigestScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val speechPlayer = rememberOnlineSpeechPlayer()
 
     val categories = remember {
         listOf(
@@ -245,9 +249,27 @@ fun OnlineDailyDigestScreen(
                                 }
                                 Row {
                                     if (quote != null) {
+                                        val q = quote!!
+                                        val qPlaying = speechPlayer.isPlaying && speechPlayer.activeUtteranceId == "quote_tts"
                                         IconButton(
                                             onClick = {
-                                                val q = quote!!
+                                                speechPlayer.speakText(
+                                                    text = "${q.text}。出自 ${q.from}",
+                                                    langCode = "zh-CN",
+                                                    tagId = "quote_tts",
+                                                    onNotice = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                                )
+                                            },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Icon(
+                                                imageVector = if (qPlaying) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
+                                                contentDescription = if (qPlaying) "停止朗读" else "朗读一言",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
                                                 val full = "「${q.text}」—— ${q.from}"
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                                 cm.setPrimaryClip(ClipData.newPlainText("quote", full))
@@ -436,6 +458,26 @@ fun OnlineDailyDigestScreen(
                                         text = event.description,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                val evTag = "hist_${event.year}_${event.title.hashCode()}"
+                                val evPlaying = speechPlayer.isPlaying && speechPlayer.activeUtteranceId == evTag
+                                IconButton(
+                                    onClick = {
+                                        speechPlayer.speakText(
+                                            text = "${event.year}年，${event.title}，${event.description}",
+                                            langCode = if (event.language == "en") "en" else "zh-CN",
+                                            tagId = evTag,
+                                            onNotice = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                        )
+                                    },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        imageVector = if (evPlaying) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
+                                        contentDescription = "播报此事件",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }

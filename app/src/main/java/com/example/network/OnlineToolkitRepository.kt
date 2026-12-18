@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
 
 class OnlineToolkitRepository {
 
-    val defaultUserAgent = "LightToolbox/0.0.1 (Android; OpenSource)"
+    val defaultUserAgent = "LightToolbox/0.0.1.rc.01 (Android; OpenSource)"
 
     internal val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(7, TimeUnit.SECONDS)
@@ -33,7 +33,7 @@ class OnlineToolkitRepository {
     // Dedicated HTTP client for user-supplied URLs & redirects:
     // - followRedirects(false) so every hop is surfaced & inspected
     // - custom Dns validating resolved IP addresses are public
-    private val safeUserUrlClient: OkHttpClient = OkHttpClient.Builder()
+    internal val safeUserUrlClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(7, TimeUnit.SECONDS)
         .followRedirects(false)

@@ -61,7 +61,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.network.DetailedNodeProbe
 import com.example.network.NetDiagIpInfo
+import com.example.network.OnlinePhase2Repository
 import com.example.network.OnlineToolkitRepository
 import com.example.network.PingTargetResult
 import com.example.network.SpeedTestResult
@@ -78,6 +80,7 @@ import java.util.Locale
 @Composable
 fun OnlineNetDiagScreen(
     repo: OnlineToolkitRepository,
+    phase2Repo: OnlinePhase2Repository,
     isOnline: Boolean,
     onRefreshConnectivity: () -> Unit,
     isFavorite: Boolean,
@@ -102,6 +105,7 @@ fun OnlineNetDiagScreen(
     var newPingHostInput by rememberSaveable { mutableStateOf("") }
     var portInput by rememberSaveable { mutableStateOf("443") }
     var pingResults by remember { mutableStateOf<List<PingTargetResult>>(emptyList()) }
+    var detailedProbes by remember { mutableStateOf<List<DetailedNodeProbe>>(emptyList()) }
     var pingLoading by remember { mutableStateOf(false) }
 
     // Selectable speed test payload size
@@ -130,6 +134,7 @@ fun OnlineNetDiagScreen(
         onRefreshConnectivity()
         scope.launch {
             pingLoading = true
+            detailedProbes = emptyList()
             val port = portInput.toIntOrNull()?.coerceIn(1, 65535) ?: 443
             val extra = newPingHostInput.trim()
             if (extra.isNotBlank() && extra !in pingTargets) {
@@ -140,6 +145,24 @@ fun OnlineNetDiagScreen(
                 async { repo.pingHost(host, port, host) }
             }.awaitAll()
             pingResults = results
+            pingLoading = false
+        }
+    }
+
+    fun runDetailedStageProbes() {
+        onRefreshConnectivity()
+        scope.launch {
+            pingLoading = true
+            pingResults = emptyList()
+            val port = portInput.toIntOrNull()?.coerceIn(1, 65535) ?: 443
+            val extra = newPingHostInput.trim()
+            if (extra.isNotBlank() && extra !in pingTargets) {
+                pingTargets.add(extra)
+                newPingHostInput = ""
+            }
+            detailedProbes = phase2Repo.probeAllNodesParallel(
+                pingTargets.map { host -> Triple(host, host, port) }
+            )
             pingLoading = false
         }
     }
@@ -377,14 +400,28 @@ fun OnlineNetDiagScreen(
                                 }
                             }
 
-                            Button(
-                                onClick = { runAllPings() },
-                                enabled = isOnline && !pingLoading && pingTargets.isNotEmpty(),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("net_diag_ping_button")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(if (pingLoading) "正在探测节点…" else "探测以上 ${pingTargets.size} 个节点 (TCP:$portInput)")
+                                Button(
+                                    onClick = { runAllPings() },
+                                    enabled = isOnline && !pingLoading && pingTargets.isNotEmpty(),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("net_diag_ping_button")
+                                ) {
+                                    Text(if (pingLoading) "探测中…" else "快速延迟探测")
+                                }
+                                FilledTonalButton(
+                                    onClick = { runDetailedStageProbes() },
+                                    enabled = isOnline && !pingLoading && pingTargets.isNotEmpty(),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("net_diag_detailed_button")
+                                ) {
+                                    Text("阶段拆解测速")
+                                }
                             }
 
                             if (pingResults.isNotEmpty()) {
@@ -404,6 +441,42 @@ fun OnlineNetDiagScreen(
                                     ) {
                                         Text(res.host, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                                         Text(res.statusText, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = color)
+                                    }
+                                }
+                            }
+
+                            if (detailedProbes.isNotEmpty()) {
+                                Text(
+                                    text = "全节点并发阶段耗时排行（DNS / TCP / TLS / TTFB）：",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                detailedProbes.forEach { p ->
+                                    val tint = if (p.reachable) AccentEmerald else AccentCoral
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text("${p.host}:${p.port}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                                                Text(p.note, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = tint)
+                                            }
+                                            val breakdown = buildList {
+                                                p.dnsMs?.let { add("DNS ${it}ms") }
+                                                p.tcpMs?.let { add("TCP ${it}ms") }
+                                                p.tlsMs?.let { add("TLS ${it}ms") }
+                                                p.ttfbMs?.let { add("TTFB ${it}ms") }
+                                            }.joinToString(" · ").ifBlank { "-" }
+                                            Text(breakdown, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
                                 }
                             }

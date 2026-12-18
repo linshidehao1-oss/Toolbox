@@ -25,12 +25,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -68,6 +71,7 @@ import com.example.network.TranslateResult
 import com.example.network.WikiSummaryResult
 import com.example.ui.components.CopyableResultCard
 import com.example.ui.components.ToolTopAppBar
+import com.example.util.rememberOnlineSpeechPlayer
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -109,6 +113,9 @@ fun OnlineDictWikiScreen(
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var recentWords by remember { mutableStateOf(listOf("serendipity", "ephemeral", "resilient")) }
+
+    val speechPlayer = rememberOnlineSpeechPlayer()
 
     val langPickerOptions = remember {
         TranslateLanguages.map { PickerOption(it.code, it.label, "语言代码 ${it.code}") }
@@ -138,6 +145,7 @@ fun OnlineDictWikiScreen(
 
     fun executeLookup(overrideWikiTitle: String? = null) {
         onRefreshConnectivity()
+        speechPlayer.stopAll()
         scope.launch {
             isLoading = true
             errorMsg = null
@@ -147,7 +155,13 @@ fun OnlineDictWikiScreen(
                     onFailure = { errorMsg = it.message ?: "翻译失败" }
                 )
                 1 -> repo.lookupEnglishWord(wordInput).fold(
-                    onSuccess = { dictResult = it },
+                    onSuccess = {
+                        dictResult = it
+                        val clean = it.word.trim()
+                        if (clean.isNotBlank()) {
+                            recentWords = (listOf(clean) + recentWords.filterNot { w -> w.equals(clean, true) }).take(6)
+                        }
+                    },
                     onFailure = { errorMsg = it.message ?: "查询失败" }
                 )
                 2 -> {
@@ -276,13 +290,24 @@ fun OnlineDictWikiScreen(
                                     OutlinedTextField(
                                         value = wordInput,
                                         onValueChange = { wordInput = it },
-                                        label = { Text("输入任意英文单词查询音标、释义与例句") },
+                                        label = { Text("输入任意英文单词查询音标、发音与例句") },
                                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                                         singleLine = true,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("dict_word_input")
                                     )
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        recentWords.forEach { word ->
+                                            AssistChip(
+                                                onClick = {
+                                                    wordInput = word
+                                                    if (isOnline) executeLookup()
+                                                },
+                                                label = { Text(word) }
+                                            )
+                                        }
+                                    }
                                 }
 
                                 2 -> {
@@ -354,6 +379,15 @@ fun OnlineDictWikiScreen(
                     item { OnlineErrorCard(errorMsg!!) }
                 }
 
+                item {
+                    SpeechSpeedStrip(
+                        speechRate = speechPlayer.speechRate,
+                        isPlaying = speechPlayer.isPlaying,
+                        onRateChange = { speechPlayer.speechRate = it },
+                        onStopAll = { speechPlayer.stopAll() }
+                    )
+                }
+
                 when (activeTab) {
                     0 -> translateResult?.let { tr ->
                         item {
@@ -366,6 +400,57 @@ fun OnlineDictWikiScreen(
                                     scope.launch { snackbarHostState.showSnackbar("已复制译文") }
                                 }
                             )
+                        }
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                val srcPlaying = speechPlayer.isPlaying && speechPlayer.activeUtteranceId == "tr_src"
+                                val dstPlaying = speechPlayer.isPlaying && speechPlayer.activeUtteranceId == "tr_dst"
+                                OutlinedButton(
+                                    onClick = {
+                                        speechPlayer.speakText(
+                                            text = tr.sourceText,
+                                            langCode = sourceLangCode,
+                                            tagId = "tr_src",
+                                            onNotice = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("dict_speak_source")
+                                ) {
+                                    Icon(
+                                        imageVector = if (srcPlaying) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(if (srcPlaying) "停止朗读" else "朗读原文")
+                                }
+                                FilledTonalButton(
+                                    onClick = {
+                                        speechPlayer.speakText(
+                                            text = tr.translatedText,
+                                            langCode = targetLangCode,
+                                            tagId = "tr_dst",
+                                            onNotice = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("dict_speak_target")
+                                ) {
+                                    Icon(
+                                        imageVector = if (dstPlaying) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(if (dstPlaying) "停止朗读" else "朗读译文")
+                                }
+                            }
                         }
                     }
 
@@ -386,40 +471,93 @@ fun OnlineDictWikiScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(dict.word, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
                                             if (!dict.phonetic.isNullOrBlank()) {
                                                 Text(dict.phonetic, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                                             }
                                         }
-                                        OutlinedButton(
-                                            onClick = {
-                                                val summary = buildString {
-                                                    append(dict.word)
-                                                    dict.phonetic?.let { append(" ($it)") }
-                                                    append('\n')
-                                                    dict.meanings.forEach { m ->
-                                                        append("[${m.partOfSpeech}] ${m.definitions.firstOrNull().orEmpty()}\n")
-                                                    }
-                                                }
-                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                cm.setPrimaryClip(ClipData.newPlainText("dict", summary))
-                                                scope.launch { snackbarHostState.showSnackbar("已复制词典释义") }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            val wordPlaying = speechPlayer.isPlaying && speechPlayer.activeUtteranceId == "dict_word"
+                                            FilledTonalButton(
+                                                onClick = {
+                                                    speechPlayer.playAudioUrlOrTts(
+                                                        audioUrl = dict.audioUrl,
+                                                        fallbackText = dict.word,
+                                                        fallbackLangCode = "en",
+                                                        tagId = "dict_word",
+                                                        onNotice = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                                    )
+                                                },
+                                                modifier = Modifier.testTag("dict_speak_word")
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (wordPlaying) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(if (wordPlaying) "停止" else if (dict.audioUrl != null) "真人发音" else "朗读")
                                             }
-                                        ) {
-                                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("复制")
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val summary = buildString {
+                                                        append(dict.word)
+                                                        dict.phonetic?.let { append(" ($it)") }
+                                                        append('\n')
+                                                        dict.meanings.forEach { m ->
+                                                            append("[${m.partOfSpeech}] ${m.definitions.firstOrNull().orEmpty()}\n")
+                                                        }
+                                                    }
+                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                    cm.setPrimaryClip(ClipData.newPlainText("dict", summary))
+                                                    scope.launch { snackbarHostState.showSnackbar("已复制词典释义") }
+                                                }
+                                            ) {
+                                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("复制")
+                                            }
                                         }
                                     }
-                                    dict.meanings.forEach { group ->
+                                    dict.meanings.forEachIndexed { gIdx, group ->
                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(group.partOfSpeech, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
                                             group.definitions.forEachIndexed { idx, def ->
                                                 Text("${idx + 1}. $def", style = MaterialTheme.typography.bodyMedium)
                                             }
-                                            group.examples.forEach { ex ->
-                                                Text("例句：$ex", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            group.examples.forEachIndexed { exIdx, ex ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        text = "例句：$ex",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    val exTag = "ex_${gIdx}_$exIdx"
+                                                    androidx.compose.material3.IconButton(
+                                                        onClick = {
+                                                            speechPlayer.speakText(
+                                                                text = ex,
+                                                                langCode = "en",
+                                                                tagId = exTag,
+                                                                onNotice = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                                            )
+                                                        },
+                                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = if (speechPlayer.isPlaying && speechPlayer.activeUtteranceId == exTag) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
+                                                            contentDescription = "朗读例句",
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -447,8 +585,28 @@ fun OnlineDictWikiScreen(
                                     Text(wiki.extract, style = MaterialTheme.typography.bodyMedium)
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
+                                        val wikiPlaying = speechPlayer.isPlaying && speechPlayer.activeUtteranceId == "wiki_sum"
+                                        FilledTonalButton(
+                                            onClick = {
+                                                speechPlayer.speakText(
+                                                    text = "${wiki.title}。${wiki.extract}",
+                                                    langCode = wikiLang,
+                                                    tagId = "wiki_sum",
+                                                    onNotice = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                                )
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (wikiPlaying) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(if (wikiPlaying) "停止" else "听摘要")
+                                        }
                                         OutlinedButton(
                                             onClick = {
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -458,8 +616,8 @@ fun OnlineDictWikiScreen(
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("复制摘要")
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("复制")
                                         }
                                         if (!wiki.pageUrl.isNullOrBlank()) {
                                             OutlinedButton(
@@ -476,8 +634,8 @@ fun OnlineDictWikiScreen(
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text("阅读全文")
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("全文")
                                             }
                                         }
                                     }

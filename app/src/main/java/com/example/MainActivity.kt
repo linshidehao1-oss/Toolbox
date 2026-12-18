@@ -107,15 +107,23 @@ import com.example.ui.screens.tools.games.SpaceShooterGameScreen
 import com.example.ui.screens.tools.games.TetrisGameScreen
 import com.example.ui.screens.tools.games.WhackAMoleGameScreen
 import com.example.ui.screens.tools.online.OnlineBookIsbnScreen
+import com.example.ui.screens.tools.online.OnlineCountryInfoScreen
 import com.example.ui.screens.tools.online.OnlineCurrencyScreen
 import com.example.ui.screens.tools.online.OnlineDailyDigestScreen
 import com.example.ui.screens.tools.online.OnlineDictWikiScreen
 import com.example.ui.screens.tools.online.OnlineDnsWhoisScreen
 import com.example.ui.screens.tools.online.OnlineEarthquakeScreen
+import com.example.ui.screens.tools.online.OnlineFoodBarcodeScreen
 import com.example.ui.screens.tools.online.OnlineGithubRadarScreen
+import com.example.ui.screens.tools.online.OnlineHackerNewsScreen
 import com.example.ui.screens.tools.online.OnlineHolidayScreen
+import com.example.ui.screens.tools.online.OnlineHttpClientScreen
+import com.example.ui.screens.tools.online.OnlineMusicSearchScreen
 import com.example.ui.screens.tools.online.OnlineNetDiagScreen
 import com.example.ui.screens.tools.online.OnlinePackageScreen
+import com.example.ui.screens.tools.online.OnlineRssReaderScreen
+import com.example.ui.screens.tools.online.OnlineSpaceIssScreen
+import com.example.ui.screens.tools.online.OnlineSslCheckScreen
 import com.example.ui.screens.tools.online.OnlineUrlExpandScreen
 import com.example.ui.screens.tools.online.OnlineWeatherScreen
 import com.example.ui.screens.tools.quick.ColorPickerScreen
@@ -172,6 +180,8 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
     val todoItems by viewModel.todoItems.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val cachedExchangeRates by viewModel.cachedExchangeRates.collectAsStateWithLifecycle()
+    val rssFeeds by viewModel.rssFeeds.collectAsStateWithLifecycle()
+    val savedWeatherCities by viewModel.savedWeatherCities.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -777,6 +787,7 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                             )
                             ToolId.ONLINE_CURRENCY -> OnlineCurrencyScreen(
                                 repo = viewModel.onlineRepo,
+                                phase2Repo = viewModel.phase2Repo,
                                 isOnline = isOnline,
                                 cachedSnapshot = cachedExchangeRates,
                                 onCacheSnapshot = viewModel::saveCachedExchangeRates,
@@ -788,6 +799,7 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                             )
                             ToolId.ONLINE_NET_DIAG -> OnlineNetDiagScreen(
                                 repo = viewModel.onlineRepo,
+                                phase2Repo = viewModel.phase2Repo,
                                 isOnline = isOnline,
                                 onRefreshConnectivity = viewModel::refreshConnectivity,
                                 isFavorite = isFav,
@@ -833,6 +845,8 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                             )
                             ToolId.ONLINE_WEATHER -> OnlineWeatherScreen(
                                 extraRepo = viewModel.extraRepo,
+                                savedCities = savedWeatherCities,
+                                onToggleSaveCity = viewModel::toggleSavedWeatherCity,
                                 isOnline = isOnline,
                                 onRefreshConnectivity = viewModel::refreshConnectivity,
                                 isFavorite = isFav,
@@ -851,6 +865,7 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                             )
                             ToolId.ONLINE_BOOK_ISBN -> OnlineBookIsbnScreen(
                                 extraRepo = viewModel.extraRepo,
+                                phase2Repo = viewModel.phase2Repo,
                                 isOnline = isOnline,
                                 onRefreshConnectivity = viewModel::refreshConnectivity,
                                 isFavorite = isFav,
@@ -869,6 +884,7 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                             )
                             ToolId.ONLINE_PKG_QUERY -> OnlinePackageScreen(
                                 extraRepo = viewModel.extraRepo,
+                                phase2Repo = viewModel.phase2Repo,
                                 isOnline = isOnline,
                                 onRefreshConnectivity = viewModel::refreshConnectivity,
                                 isFavorite = isFav,
@@ -878,6 +894,82 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                             )
                             ToolId.ONLINE_EARTHQUAKE -> OnlineEarthquakeScreen(
                                 extraRepo = viewModel.extraRepo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_HTTP_CLIENT -> OnlineHttpClientScreen(
+                                phase2Repo = viewModel.phase2Repo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_SSL_CHECK -> OnlineSslCheckScreen(
+                                phase2Repo = viewModel.phase2Repo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_FOOD_BARCODE -> OnlineFoodBarcodeScreen(
+                                baseRepo = viewModel.onlineRepo,
+                                phase2Repo = viewModel.phase2Repo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_COUNTRY_INFO -> OnlineCountryInfoScreen(
+                                phase2Repo = viewModel.phase2Repo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_RSS_READER -> OnlineRssReaderScreen(
+                                phase2Repo = viewModel.phase2Repo,
+                                feeds = rssFeeds,
+                                onAddFeed = viewModel::addRssFeed,
+                                onRemoveFeed = viewModel::removeRssFeed,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_MUSIC_SEARCH -> OnlineMusicSearchScreen(
+                                phase2Repo = viewModel.phase2Repo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_HACKER_NEWS -> OnlineHackerNewsScreen(
+                                phase2Repo = viewModel.phase2Repo,
+                                isOnline = isOnline,
+                                onRefreshConnectivity = viewModel::refreshConnectivity,
+                                isFavorite = isFav,
+                                hapticEnabled = uiState.hapticEnabled,
+                                onBack = onBack,
+                                onToggleFavorite = onFav
+                            )
+                            ToolId.ONLINE_SPACE_ISS -> OnlineSpaceIssScreen(
+                                phase2Repo = viewModel.phase2Repo,
                                 isOnline = isOnline,
                                 onRefreshConnectivity = viewModel::refreshConnectivity,
                                 isFavorite = isFav,

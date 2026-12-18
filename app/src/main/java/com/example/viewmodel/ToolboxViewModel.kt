@@ -20,7 +20,11 @@ import com.example.network.ExchangeRateSnapshot
 import com.example.network.NetworkMonitor
 import com.example.network.OnlineExtraRepository
 import com.example.network.OnlinePayloadParsers
+import com.example.network.OnlinePhase2Parsers
+import com.example.network.OnlinePhase2Repository
 import com.example.network.OnlineToolkitRepository
+import com.example.network.RssFeedSource
+import com.example.network.SavedWeatherCity
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -65,6 +69,7 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
     private val networkMonitor = NetworkMonitor(application.applicationContext)
     val onlineRepo = OnlineToolkitRepository()
     val extraRepo = OnlineExtraRepository(onlineRepo)
+    val phase2Repo = OnlinePhase2Repository(onlineRepo)
     private val searchQueryFlow = MutableStateFlow("")
 
     val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
@@ -78,6 +83,24 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = null
+            )
+
+    val rssFeeds: StateFlow<List<RssFeedSource>> =
+        prefsRepository.rssFeedsJson
+            .map { OnlinePhase2Parsers.decodeRssFeeds(it) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = OnlinePhase2Parsers.defaultRssFeeds
+            )
+
+    val savedWeatherCities: StateFlow<List<SavedWeatherCity>> =
+        prefsRepository.savedCitiesJson
+            .map { OnlinePhase2Parsers.decodeSavedCities(it) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList()
             )
 
     init {
@@ -312,6 +335,42 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val encoded = OnlinePayloadParsers.encodeSnapshot(snapshot)
             prefsRepository.saveCachedRates(encoded, snapshot.fetchedAtMillis)
+        }
+    }
+
+    fun addRssFeed(title: String, url: String) {
+        viewModelScope.launch {
+            val current = rssFeeds.value
+            val cleanUrl = url.trim()
+            if (current.any { it.url == cleanUrl }) return@launch
+            val item = RssFeedSource(
+                id = "rss_${System.currentTimeMillis()}",
+                title = title.trim().ifBlank { cleanUrl.removePrefix("https://").removePrefix("http://").substringBefore('/') },
+                url = cleanUrl
+            )
+            prefsRepository.saveRssFeedsJson(OnlinePhase2Parsers.encodeRssFeeds(listOf(item) + current))
+        }
+    }
+
+    fun removeRssFeed(id: String) {
+        viewModelScope.launch {
+            val updated = rssFeeds.value.filterNot { it.id == id }
+            prefsRepository.saveRssFeedsJson(OnlinePhase2Parsers.encodeRssFeeds(updated))
+        }
+    }
+
+    fun toggleSavedWeatherCity(city: SavedWeatherCity) {
+        viewModelScope.launch {
+            val current = savedWeatherCities.value
+            val exists = current.any {
+                it.name == city.name && kotlin.math.abs(it.latitude - city.latitude) < 0.05
+            }
+            val updated = if (exists) {
+                current.filterNot { it.name == city.name && kotlin.math.abs(it.latitude - city.latitude) < 0.05 }
+            } else {
+                (listOf(city) + current).take(8)
+            }
+            prefsRepository.saveWeatherCitiesJson(OnlinePhase2Parsers.encodeSavedCities(updated))
         }
     }
 

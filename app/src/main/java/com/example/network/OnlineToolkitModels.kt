@@ -188,6 +188,7 @@ data class DictMeaningGroup(
 data class DictLookupResult(
     val word: String,
     val phonetic: String?,
+    val audioUrl: String? = null,
     val meanings: List<DictMeaningGroup>
 )
 
@@ -398,6 +399,11 @@ object OnlinePayloadParsers {
             ?: first["phonetics"]?.jsonArray?.firstNotNullOfOrNull { p ->
                 p.jsonObject["text"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
             }
+        val audioUrl = first["phonetics"]?.jsonArray?.firstNotNullOfOrNull { p ->
+            val raw = p.jsonObject["audio"]?.jsonPrimitive?.contentOrNull?.trim()
+                ?.let { if (it.startsWith("//")) "https:$it" else it }
+            raw?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        }
         val meanings = first["meanings"]?.jsonArray?.mapNotNull { m ->
             val mo = m.jsonObject
             val pos = mo["partOfSpeech"]?.jsonPrimitive?.contentOrNull ?: "meaning"
@@ -409,7 +415,7 @@ object OnlinePayloadParsers {
             }?.take(2).orEmpty()
             if (defs.isEmpty()) null else DictMeaningGroup(pos, defs, examples)
         }.orEmpty()
-        DictLookupResult(word = word, phonetic = phonetic, meanings = meanings)
+        DictLookupResult(word = word, phonetic = phonetic, audioUrl = audioUrl, meanings = meanings)
     }.getOrNull()
 
     fun parseMyMemoryJson(body: String, sourceText: String, langPair: String): TranslateResult? = runCatching {

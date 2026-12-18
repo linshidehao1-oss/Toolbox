@@ -252,7 +252,7 @@ fun OnlineHubScreen(
                         onValueChange = { onlineQuery = it },
                         placeholder = {
                             Text(
-                                text = "搜索联网工具（汇率、DNS、天气、GitHub、地震…）",
+                                text = "搜索联网工具（汇率、HTTP、SSL、天气、RSS、HN…）",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         },
@@ -304,9 +304,9 @@ fun OnlineHubScreen(
                     item {
                         OnlineCategoryHubCard(
                             title = stringResource(R.string.section_online_net),
-                            subtitle = "公网 IP 定位与多端口测速、DoH DNS/RDAP WHOIS、短链安全还原",
+                            subtitle = "网络测速诊断、DoH/WHOIS、短链展开、HTTP 接口调试台与 SSL 证书体检",
                             countLabel = "${ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_NET).size} 项工具",
-                            previewChips = listOf("网络测速诊断", "DNS / WHOIS", "短链展开扫码"),
+                            previewChips = listOf("网络测速", "DNS/WHOIS", "短链展开", "HTTP调试", "SSL体检"),
                             accentColor = BrandIndigo,
                             icon = Icons.Rounded.Lan,
                             onClick = { onOpenCategory(ToolCategory.ONLINE_NET) },
@@ -317,9 +317,9 @@ fun OnlineHubScreen(
                     item {
                         OnlineCategoryHubCard(
                             title = stringResource(R.string.section_online_life),
-                            subtitle = "160+ 全币种实时汇率换算、全球城市天气与空气质量、国际节假日与时区",
+                            subtitle = "全币种汇率走势、全球天气趋势与收藏、国际节假日、食品营养码与国家百科",
                             countLabel = "${ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_FINANCE_LIFE).size} 项工具",
-                            previewChips = listOf("全币种汇率", "全球天气空气", "节假日与时区"),
+                            previewChips = listOf("实时汇率", "全球天气", "节假日时区", "食品营养码", "国家百科"),
                             accentColor = AccentEmerald,
                             icon = Icons.Rounded.WbSunny,
                             onClick = { onOpenCategory(ToolCategory.ONLINE_FINANCE_LIFE) },
@@ -330,9 +330,9 @@ fun OnlineHubScreen(
                     item {
                         OnlineCategoryHubCard(
                             title = stringResource(R.string.section_online_knowledge),
-                            subtitle = "25+ 语种自由互译与维基联想、全分类一言与历史今天、图书 ISBN 与学术文献",
+                            subtitle = "多语语音翻译百科、一言历史语音播报、图书/arXiv文献、RSS订阅与音乐试听",
                             countLabel = "${ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_KNOWLEDGE).size} 项工具",
-                            previewChips = listOf("词典翻译百科", "一言历史今天", "图书文献检索"),
+                            previewChips = listOf("语音翻译", "一言历史", "图书arXiv", "RSS订阅", "音乐试听"),
                             accentColor = AccentViolet,
                             icon = Icons.AutoMirrored.Rounded.MenuBook,
                             onClick = { onOpenCategory(ToolCategory.ONLINE_KNOWLEDGE) },
@@ -343,9 +343,9 @@ fun OnlineHubScreen(
                     item {
                         OnlineCategoryHubCard(
                             title = stringResource(R.string.section_online_explore),
-                            subtitle = "GitHub 开源仓库与 Release 雷达、npm/PyPI/Maven 版本检索、全球地震速报",
+                            subtitle = "GitHub雷达、包版本与OSV漏洞检测、USGS地震速报、Hacker News与空间站追踪",
                             countLabel = "${ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_EXPLORE).size} 项工具",
-                            previewChips = listOf("GitHub 雷达", "开源包版本", "全球地震速报"),
+                            previewChips = listOf("GitHub雷达", "包与CVE", "地震速报", "HN热榜", "航天ISS"),
                             accentColor = AccentOrange,
                             icon = Icons.Rounded.Explore,
                             onClick = { onOpenCategory(ToolCategory.ONLINE_EXPLORE) },
@@ -372,7 +372,7 @@ fun OnlineHubScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "免密钥开放接口：Open Exchange / Frankfurter · Cloudflare DoH · RDAP · Open-Meteo · Nager.Date · OpenLibrary · Crossref · GitHub · npm / PyPI / Maven · USGS",
+                                    text = "免密钥开放接口：Open ER · Frankfurter · DoH/RDAP · Open-Meteo · OpenFoodFacts · RESTCountries · arXiv · OSV.dev · iTunes · HackerNews · WhereTheISSAt · SpaceDevs · USGS",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AssistChip
@@ -29,11 +31,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,14 +54,18 @@ import androidx.compose.ui.unit.dp
 import com.example.network.CityGeoItem
 import com.example.network.OnlineExtraParsers
 import com.example.network.OnlineExtraRepository
+import com.example.network.SavedWeatherCity
 import com.example.network.WeatherForecastBundle
 import com.example.ui.components.ToolTopAppBar
+import com.example.ui.theme.AccentOrange
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnlineWeatherScreen(
     extraRepo: OnlineExtraRepository,
+    savedCities: List<SavedWeatherCity>,
+    onToggleSaveCity: (SavedWeatherCity) -> Unit,
     isOnline: Boolean,
     onRefreshConnectivity: () -> Unit,
     isFavorite: Boolean,
@@ -142,9 +150,38 @@ fun OnlineWeatherScreen(
                 item {
                     OnlineStatusStrip(
                         isOnline = isOnline,
-                        statusSubtitle = "支持全球任意城市中英文搜索、24h趋势、7日预报与空气质量",
+                        statusSubtitle = "支持全球城市搜索、常驻收藏、12h温度曲线、7日预报与空气质量",
                         onRefresh = { selectedCity?.let { loadCityWeather(it) } ?: onRefreshConnectivity() }
                     )
+                }
+
+                if (savedCities.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "我收藏的常驻城市（离线本地已保存）",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(savedCities, key = { "${it.name}_${it.latitude}_${it.longitude}" }) { saved ->
+                                val isCurrent = selectedCity?.name == saved.name &&
+                                    kotlin.math.abs((selectedCity?.latitude ?: 0.0) - saved.latitude) < 0.05
+                                FilterChip(
+                                    selected = isCurrent,
+                                    onClick = { if (isOnline) loadCityWeather(saved.toGeoItem()) },
+                                    label = { Text(saved.name) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Bookmark,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
 
                 item {
@@ -248,6 +285,9 @@ fun OnlineWeatherScreen(
                 }
 
                 forecast?.let { w ->
+                    val isCitySaved = savedCities.any {
+                        it.name == w.city.name && kotlin.math.abs(it.latitude - w.city.latitude) < 0.05
+                    }
                     item {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -258,7 +298,40 @@ fun OnlineWeatherScreen(
                                 modifier = Modifier.padding(18.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(w.city.displayLabel, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = w.city.displayLabel,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            onToggleSaveCity(
+                                                SavedWeatherCity(
+                                                    name = w.city.name,
+                                                    country = w.city.country,
+                                                    admin1 = w.city.admin1,
+                                                    latitude = w.city.latitude,
+                                                    longitude = w.city.longitude,
+                                                    timezone = w.city.timezone
+                                                )
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("weather_bookmark_city_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isCitySaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                            contentDescription = if (isCitySaved) "取消常驻收藏" else "收藏到常驻城市",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                                 Row(
                                     verticalAlignment = Alignment.Bottom,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -285,6 +358,15 @@ fun OnlineWeatherScreen(
                     }
 
                     if (w.hourlyNext12.isNotEmpty()) {
+                        item {
+                            SimpleLineTrendChart(
+                                title = "未来 12 小时气温趋势曲线",
+                                points = w.hourlyNext12.map { it.timeLabel to it.temp },
+                                accentColor = AccentOrange,
+                                valueDecimals = 1,
+                                unitSuffix = w.tempUnit
+                            )
+                        }
                         item {
                             Text("逐小时预报", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
                             Spacer(modifier = Modifier.height(6.dp))

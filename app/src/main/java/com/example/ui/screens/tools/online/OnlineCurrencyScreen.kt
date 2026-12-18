@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +41,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,13 +54,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.network.ExchangeHistoryPoint
 import com.example.network.ExchangeRateSnapshot
 import com.example.network.OnlinePayloadParsers
+import com.example.network.OnlinePhase2Repository
 import com.example.network.OnlineToolkitRepository
 import com.example.network.currencyDisplayName
 import com.example.network.mergeCurrencyList
 import com.example.ui.components.CopyableResultCard
 import com.example.ui.components.ToolTopAppBar
+import com.example.ui.theme.AccentEmerald
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -67,6 +72,7 @@ import java.util.Locale
 @Composable
 fun OnlineCurrencyScreen(
     repo: OnlineToolkitRepository,
+    phase2Repo: OnlinePhase2Repository,
     isOnline: Boolean,
     cachedSnapshot: ExchangeRateSnapshot?,
     onCacheSnapshot: (ExchangeRateSnapshot) -> Unit,
@@ -88,6 +94,8 @@ fun OnlineCurrencyScreen(
     var showToPicker by remember { mutableStateOf(false) }
 
     var liveSnapshot by remember { mutableStateOf<ExchangeRateSnapshot?>(null) }
+    var historyPoints by remember { mutableStateOf<List<ExchangeHistoryPoint>>(emptyList()) }
+    var historyDays by rememberSaveable { mutableIntStateOf(30) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
@@ -140,6 +148,18 @@ fun OnlineCurrencyScreen(
     LaunchedEffect(isOnline) {
         if (isOnline && liveSnapshot == null && !isLoading) {
             refreshRates("USD")
+        }
+    }
+
+    LaunchedEffect(isOnline, fromCode, toCode, historyDays) {
+        if (isOnline && fromCode != toCode) {
+            phase2Repo.fetchExchangeHistory(fromCode, toCode, historyDays).onSuccess { pts ->
+                historyPoints = pts
+            }.onFailure {
+                historyPoints = emptyList()
+            }
+        } else {
+            historyPoints = emptyList()
         }
     }
 
@@ -324,6 +344,28 @@ fun OnlineCurrencyScreen(
                                 scope.launch { snackbarHostState.showSnackbar("已复制：$resultStr") }
                             }
                         )
+                    }
+                }
+
+                if (historyPoints.size >= 2) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(7 to "近7天", 30 to "近30天", 90 to "近90天").forEach { (d, lbl) ->
+                                    FilterChip(
+                                        selected = historyDays == d,
+                                        onClick = { historyDays = d },
+                                        label = { Text(lbl) }
+                                    )
+                                }
+                            }
+                            SimpleLineTrendChart(
+                                title = "$fromCode / $toCode 近 $historyDays 天走势 (ECB)",
+                                points = historyPoints.map { it.date.substring(5) to it.rate },
+                                accentColor = AccentEmerald,
+                                valueDecimals = 4
+                            )
+                        }
                     }
                 }
 

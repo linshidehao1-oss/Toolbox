@@ -27,6 +27,8 @@ class PreferencesRepository(private val context: Context) {
         val GAME_SCORES = stringPreferencesKey("game_high_scores")
         val CACHED_RATES_JSON = stringPreferencesKey("cached_rates_json")
         val CACHED_RATES_TIME = longPreferencesKey("cached_rates_time")
+        val RSS_FEEDS_JSON = stringPreferencesKey("rss_feeds_json")
+        val SAVED_CITIES_JSON = stringPreferencesKey("saved_weather_cities_json")
     }
 
     private val defaultFavorites = setOf(
@@ -64,6 +66,14 @@ class PreferencesRepository(private val context: Context) {
 
     val cachedRatesSnapshot: Flow<Pair<String?, Long>> = context.toolboxDataStore.data.map { prefs ->
         prefs[Keys.CACHED_RATES_JSON] to (prefs[Keys.CACHED_RATES_TIME] ?: 0L)
+    }
+
+    val rssFeedsJson: Flow<String?> = context.toolboxDataStore.data.map { prefs ->
+        prefs[Keys.RSS_FEEDS_JSON]
+    }
+
+    val savedCitiesJson: Flow<String?> = context.toolboxDataStore.data.map { prefs ->
+        prefs[Keys.SAVED_CITIES_JSON]
     }
 
     suspend fun toggleFavorite(toolKey: String) {
@@ -143,6 +153,18 @@ class PreferencesRepository(private val context: Context) {
         context.toolboxDataStore.edit { prefs ->
             prefs.remove(Keys.CACHED_RATES_JSON)
             prefs.remove(Keys.CACHED_RATES_TIME)
+        }
+    }
+
+    suspend fun saveRssFeedsJson(rawJson: String) {
+        context.toolboxDataStore.edit { prefs ->
+            prefs[Keys.RSS_FEEDS_JSON] = rawJson
+        }
+    }
+
+    suspend fun saveWeatherCitiesJson(rawJson: String) {
+        context.toolboxDataStore.edit { prefs ->
+            prefs[Keys.SAVED_CITIES_JSON] = rawJson
         }
     }
 

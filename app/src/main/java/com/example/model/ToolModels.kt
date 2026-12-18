@@ -25,13 +25,14 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Palette
@@ -42,8 +43,10 @@ import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Scoreboard
 import androidx.compose.material.icons.rounded.SelfImprovement
@@ -208,7 +211,15 @@ enum class ToolId(val key: String) {
     ONLINE_BOOK_ISBN("online_book_isbn"),
     ONLINE_GITHUB_RADAR("online_github_radar"),
     ONLINE_PKG_QUERY("online_pkg_query"),
-    ONLINE_EARTHQUAKE("online_earthquake");
+    ONLINE_EARTHQUAKE("online_earthquake"),
+    ONLINE_HTTP_CLIENT("online_http_client"),
+    ONLINE_SSL_CHECK("online_ssl_check"),
+    ONLINE_FOOD_BARCODE("online_food_barcode"),
+    ONLINE_COUNTRY_INFO("online_country_info"),
+    ONLINE_RSS_READER("online_rss_reader"),
+    ONLINE_MUSIC_SEARCH("online_music_search"),
+    ONLINE_HACKER_NEWS("online_hacker_news"),
+    ONLINE_SPACE_ISS("online_space_iss");
 
     companion object {
         fun fromKey(key: String): ToolId? = entries.find { it.key == key }
@@ -679,6 +690,26 @@ object ToolboxCatalog {
             badgeBgColor = AccentVioletSoft,
             isOnlineOnly = true
         ),
+        ToolSpec(
+            id = ToolId.ONLINE_HTTP_CLIENT,
+            title = "HTTP 接口调试台",
+            subtitle = "GET/POST请求、Header与JSON格式化",
+            category = ToolCategory.ONLINE_NET,
+            icon = Icons.Rounded.Code,
+            tintColor = BrandIndigo,
+            badgeBgColor = BrandIndigoContainer,
+            isOnlineOnly = true
+        ),
+        ToolSpec(
+            id = ToolId.ONLINE_SSL_CHECK,
+            title = "SSL 证书与体检",
+            subtitle = "TLS证书链、到期倒计时与安全响应头",
+            category = ToolCategory.ONLINE_NET,
+            icon = Icons.Rounded.Lock,
+            tintColor = AccentEmerald,
+            badgeBgColor = AccentEmeraldSoft,
+            isOnlineOnly = true
+        ),
 
         // 天气与生活 · life (3 online tools)
         ToolSpec(
@@ -711,6 +742,26 @@ object ToolboxCatalog {
             badgeBgColor = AccentRoseSoft,
             isOnlineOnly = true
         ),
+        ToolSpec(
+            id = ToolId.ONLINE_FOOD_BARCODE,
+            title = "食品条码营养查验",
+            subtitle = "相册扫码查配料、热量糖钠与营养评级",
+            category = ToolCategory.ONLINE_FINANCE_LIFE,
+            icon = Icons.Rounded.Restaurant,
+            tintColor = AccentAmber,
+            badgeBgColor = AccentAmberSoft,
+            isOnlineOnly = true
+        ),
+        ToolSpec(
+            id = ToolId.ONLINE_COUNTRY_INFO,
+            title = "全球国家百科速查",
+            subtitle = "250+国家区号、币种语言、时区与驾驶",
+            category = ToolCategory.ONLINE_FINANCE_LIFE,
+            icon = Icons.Rounded.Public,
+            tintColor = AccentSky,
+            badgeBgColor = AccentSkySoft,
+            isOnlineOnly = true
+        ),
 
         // 阅读与百科 · knowledge (3 online tools)
         ToolSpec(
@@ -736,11 +787,31 @@ object ToolboxCatalog {
         ToolSpec(
             id = ToolId.ONLINE_BOOK_ISBN,
             title = "图书 ISBN 与文献检索",
-            subtitle = "OpenLibrary书籍检索与Crossref论文DOI",
+            subtitle = "OpenLibrary书籍、Crossref与arXiv预印本",
             category = ToolCategory.ONLINE_KNOWLEDGE,
-            icon = Icons.Rounded.AutoStories,
+            icon = Icons.AutoMirrored.Rounded.MenuBook,
             tintColor = AccentSlate,
             badgeBgColor = AccentSlateSoft,
+            isOnlineOnly = true
+        ),
+        ToolSpec(
+            id = ToolId.ONLINE_RSS_READER,
+            title = "RSS / Atom 订阅阅读",
+            subtitle = "自定义博客科技源、本地保存与语音听读",
+            category = ToolCategory.ONLINE_KNOWLEDGE,
+            icon = Icons.Rounded.RssFeed,
+            tintColor = AccentOrange,
+            badgeBgColor = AccentOrangeSoft,
+            isOnlineOnly = true
+        ),
+        ToolSpec(
+            id = ToolId.ONLINE_MUSIC_SEARCH,
+            title = "音乐试听与专辑检索",
+            subtitle = "全球歌手专辑信息检索与30秒官方试听",
+            category = ToolCategory.ONLINE_KNOWLEDGE,
+            icon = Icons.Rounded.MusicNote,
+            tintColor = AccentRose,
+            badgeBgColor = AccentRoseSoft,
             isOnlineOnly = true
         ),
 
@@ -773,6 +844,26 @@ object ToolboxCatalog {
             icon = Icons.Rounded.Sensors,
             tintColor = AccentCoral,
             badgeBgColor = AccentCoralSoft,
+            isOnlineOnly = true
+        ),
+        ToolSpec(
+            id = ToolId.ONLINE_HACKER_NEWS,
+            title = "Hacker News 科技热榜",
+            subtitle = "YC官方Top/Best榜单、评论阅读与语音",
+            category = ToolCategory.ONLINE_EXPLORE,
+            icon = Icons.Rounded.Forum,
+            tintColor = AccentAmber,
+            badgeBgColor = AccentAmberSoft,
+            isOnlineOnly = true
+        ),
+        ToolSpec(
+            id = ToolId.ONLINE_SPACE_ISS,
+            title = "空间站与航天发射",
+            subtitle = "ISS实时经纬度轨迹与全球火箭发射倒计时",
+            category = ToolCategory.ONLINE_EXPLORE,
+            icon = Icons.Rounded.RocketLaunch,
+            tintColor = AccentViolet,
+            badgeBgColor = AccentVioletSoft,
             isOnlineOnly = true
         )
     )
