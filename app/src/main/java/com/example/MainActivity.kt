@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Person
@@ -142,6 +143,9 @@ import com.example.ui.screens.tools.quick.RmbUppercaseScreen
 import com.example.ui.screens.tools.quick.ScreenTesterScreen
 import com.example.ui.screens.tools.quick.TimeCalculatorScreen
 import com.example.service.ActiveTimerController
+import com.example.service.BackgroundMediaController
+import com.example.ui.components.MiniAudioPlayerBar
+import com.example.ui.components.NowPlayingBottomSheet
 import com.example.ui.theme.ToolboxTheme
 import com.example.util.LaunchToolRequest
 import com.example.util.ToolboxLinks
@@ -209,6 +213,10 @@ fun ToolboxApp(
     val rssFeeds by viewModel.rssFeeds.collectAsStateWithLifecycle()
     val savedWeatherCities by viewModel.savedWeatherCities.collectAsStateWithLifecycle()
     val backgroundSyncSettings by viewModel.backgroundSyncSettings.collectAsStateWithLifecycle()
+    val favoriteRadioStations by viewModel.favoriteRadioStations.collectAsStateWithLifecycle()
+    val subscribedPodcasts by viewModel.subscribedPodcasts.collectAsStateWithLifecycle()
+    val mediaState by BackgroundMediaController.state.collectAsStateWithLifecycle()
+    var showNowPlayingSheet by remember { mutableStateOf(false) }
 
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -297,6 +305,13 @@ fun ToolboxApp(
         }
     }
 
+    if (showNowPlayingSheet && mediaState.hasActiveMedia) {
+        NowPlayingBottomSheet(
+            state = mediaState,
+            onDismiss = { showNowPlayingSheet = false }
+        )
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 600.dp
 
@@ -308,6 +323,10 @@ fun ToolboxApp(
             bottomBar = {
                 if (isTopLevel && !useNavRail) {
                     Column {
+                        MiniAudioPlayerBar(
+                            state = mediaState,
+                            onExpand = { showNowPlayingSheet = true }
+                        )
                         HorizontalDivider(
                             thickness = 1.dp,
                             color = MaterialTheme.colorScheme.outline
@@ -374,15 +393,16 @@ fun ToolboxApp(
                     }
                 }
 
-                NavHost(
-                    navController = navController,
-                    startDestination = HomeRoute,
-                    modifier = Modifier.weight(1f),
-                    enterTransition = { fadeIn(animationSpec = tween(180)) },
-                    exitTransition = { fadeOut(animationSpec = tween(150)) },
-                    popEnterTransition = { fadeIn(animationSpec = tween(180)) },
-                    popExitTransition = { fadeOut(animationSpec = tween(150)) }
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = HomeRoute,
+                        modifier = Modifier.weight(1f),
+                        enterTransition = { fadeIn(animationSpec = tween(180)) },
+                        exitTransition = { fadeOut(animationSpec = tween(150)) },
+                        popEnterTransition = { fadeIn(animationSpec = tween(180)) },
+                        popExitTransition = { fadeOut(animationSpec = tween(150)) }
+                    ) {
                     composable<HomeRoute> {
                         HomeScreen(
                             uiState = uiState,
@@ -1004,6 +1024,11 @@ fun ToolboxApp(
                             )
                             ToolId.ONLINE_MUSIC_SEARCH -> OnlineMusicSearchScreen(
                                 phase2Repo = viewModel.phase2Repo,
+                                audioRepo = viewModel.audioRepo,
+                                favoriteRadioStations = favoriteRadioStations,
+                                subscribedPodcasts = subscribedPodcasts,
+                                onToggleFavoriteRadio = viewModel::toggleFavoriteRadio,
+                                onToggleSubscribePodcast = viewModel::toggleSubscribedPodcast,
                                 isOnline = isOnline,
                                 onRefreshConnectivity = viewModel::refreshConnectivity,
                                 isFavorite = isFav,
@@ -1031,6 +1056,14 @@ fun ToolboxApp(
                             )
                         }
                     }
+                }
+                if (!isTopLevel || useNavRail) {
+                    MiniAudioPlayerBar(
+                        state = mediaState,
+                        onExpand = { showNowPlayingSheet = true },
+                        modifier = if (!isTopLevel) Modifier.navigationBarsPadding() else Modifier
+                    )
+                }
                 }
             }
         }

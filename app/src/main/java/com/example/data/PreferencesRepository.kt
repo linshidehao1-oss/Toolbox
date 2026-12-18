@@ -74,6 +74,8 @@ class PreferencesRepository(private val context: Context) {
         val BG_SYNC_SETTINGS_JSON = stringPreferencesKey("bg_sync_settings_json")
         val CACHED_WIDGET_WEATHER_JSON = stringPreferencesKey("cached_widget_weather_json")
         val CACHED_RSS_DIGEST_JSON = stringPreferencesKey("cached_rss_digest_json")
+        val FAVORITE_RADIO_JSON = stringPreferencesKey("favorite_radio_stations_json")
+        val SUBSCRIBED_PODCASTS_JSON = stringPreferencesKey("subscribed_podcasts_json")
     }
 
     private val defaultFavorites = setOf(
@@ -131,6 +133,14 @@ class PreferencesRepository(private val context: Context) {
 
     val cachedRssDigest: Flow<CachedRssDigest?> = context.toolboxDataStore.data.map { prefs ->
         decodeRssDigest(prefs[Keys.CACHED_RSS_DIGEST_JSON])
+    }
+
+    val favoriteRadioJson: Flow<String?> = context.toolboxDataStore.data.map { prefs ->
+        prefs[Keys.FAVORITE_RADIO_JSON]
+    }
+
+    val subscribedPodcastsJson: Flow<String?> = context.toolboxDataStore.data.map { prefs ->
+        prefs[Keys.SUBSCRIBED_PODCASTS_JSON]
     }
 
     suspend fun getBackgroundSyncSettingsSnapshot(): BackgroundSyncSettings =
@@ -262,6 +272,18 @@ class PreferencesRepository(private val context: Context) {
     suspend fun saveCachedRssDigest(digest: CachedRssDigest) {
         context.toolboxDataStore.edit { prefs ->
             prefs[Keys.CACHED_RSS_DIGEST_JSON] = json.encodeToString(CachedRssDigest.serializer(), digest)
+        }
+    }
+
+    suspend fun saveFavoriteRadioJson(rawJson: String) {
+        context.toolboxDataStore.edit { prefs ->
+            prefs[Keys.FAVORITE_RADIO_JSON] = rawJson
+        }
+    }
+
+    suspend fun saveSubscribedPodcastsJson(rawJson: String) {
+        context.toolboxDataStore.edit { prefs ->
+            prefs[Keys.SUBSCRIBED_PODCASTS_JSON] = rawJson
         }
     }
 

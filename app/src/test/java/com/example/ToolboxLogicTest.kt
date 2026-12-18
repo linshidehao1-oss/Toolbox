@@ -7,6 +7,7 @@ import com.example.model.ToolboxCatalog
 import com.example.network.CityGeoItem
 import com.example.network.EarthquakeEvent
 import com.example.network.ExchangeRateSnapshot
+import com.example.network.OnlineAudioParsers
 import com.example.network.OnlineExtraParsers
 import com.example.network.OnlinePayloadParsers
 import com.example.network.OnlinePhase2Parsers
@@ -540,5 +541,57 @@ class ToolboxLogicTest {
                 dataLastSegment = "calculator"
             )
         )
+    }
+
+    @Test
+    fun audioPlayerParsers_parseRadioPodcastsAndDurations() {
+        val radioJson = """
+            [
+              {"stationuuid":"r1","name":"Lo-Fi Beats","url_resolved":"https://stream.example.com/lofi.mp3","country":"Japan","countrycode":"JP","tags":"lofi,chill,study","codec":"MP3","bitrate":128,"votes":500},
+              {"stationuuid":"r2","name":"HLS Stream","url_resolved":"https://stream.example.com/live.m3u8","country":"US","countrycode":"US","tags":"pop","codec":"AAC","bitrate":64,"votes":10},
+              {"stationuuid":"r3","name":"Dup URL","url_resolved":"https://stream.example.com/lofi.mp3","country":"JP","countrycode":"JP","tags":"lofi","codec":"MP3","bitrate":128,"votes":20}
+            ]
+        """.trimIndent()
+        val stations = OnlineAudioParsers.parseRadioBrowserJson(radioJson)
+        assertEquals(1, stations.size)
+        assertEquals("Lo-Fi Beats", stations[0].name)
+        assertEquals(128, stations[0].bitrateKbps)
+        assertEquals("lofi · chill · study", stations[0].tags)
+
+        val podSearchJson = """
+            {"results":[
+              {"collectionId":12345,"collectionName":"Tech Talk","artistName":"Open Host","feedUrl":"https://pod.example.com/feed.xml","primaryGenreName":"Technology","trackCount":88}
+            ]}
+        """.trimIndent()
+        val shows = OnlineAudioParsers.parseItunesPodcastSearchJson(podSearchJson)
+        assertEquals(1, shows.size)
+        assertEquals("Tech Talk", shows[0].title)
+        assertEquals(88, shows[0].episodeCount)
+
+        val podXml = """
+            <!DOCTYPE rss [<!ENTITY xxe "bad">]>
+            <rss version="2.0"><channel>
+              <title>Open Source Cast</title>
+              <item>
+                <title>Ep 1 &amp; Android</title>
+                <pubDate>Fri, 18 Dec 2026 08:00:00 GMT</pubDate>
+                <itunes:duration>01:05:30</itunes:duration>
+                <description>&lt;p&gt;Full episode audio&lt;/p&gt;</description>
+                <enclosure url="https://cdn.example.com/ep1.mp3" type="audio/mpeg" length="123456" />
+              </item>
+            </channel></rss>
+        """.trimIndent()
+        val (showTitle, episodes) = OnlineAudioParsers.parsePodcastRssXml(podXml)
+        assertEquals("Open Source Cast", showTitle)
+        assertEquals(1, episodes.size)
+        assertEquals("Ep 1 & Android", episodes[0].title)
+        assertEquals(3930, episodes[0].durationSec)
+        assertEquals("1:05:30", OnlineAudioParsers.formatDurationSec(episodes[0].durationSec))
+        assertEquals("Full episode audio", episodes[0].summary)
+
+        assertEquals(270, OnlineAudioParsers.parseItunesDurationToSec("04:30"))
+        assertEquals(125, OnlineAudioParsers.parseItunesDurationToSec("125"))
+        assertEquals("04:30", OnlineAudioParsers.formatDurationMs(270_000L))
+        assertEquals("1:05:30", OnlineAudioParsers.formatDurationMs(3_930_000L))
     }
 }

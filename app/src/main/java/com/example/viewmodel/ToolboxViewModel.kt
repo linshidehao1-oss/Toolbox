@@ -21,12 +21,16 @@ import com.example.model.ToolSpec
 import com.example.model.ToolboxCatalog
 import com.example.network.ExchangeRateSnapshot
 import com.example.network.NetworkMonitor
+import com.example.network.OnlineAudioParsers
+import com.example.network.OnlineAudioRepository
 import com.example.network.OnlineExtraParsers
 import com.example.network.OnlineExtraRepository
 import com.example.network.OnlinePayloadParsers
 import com.example.network.OnlinePhase2Parsers
 import com.example.network.OnlinePhase2Repository
 import com.example.network.OnlineToolkitRepository
+import com.example.network.PodcastShowItem
+import com.example.network.RadioStationItem
 import com.example.network.RssFeedSource
 import com.example.network.SavedWeatherCity
 import com.example.network.WeatherForecastBundle
@@ -79,6 +83,7 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
     val onlineRepo = OnlineToolkitRepository()
     val extraRepo = OnlineExtraRepository(onlineRepo)
     val phase2Repo = OnlinePhase2Repository(onlineRepo)
+    val audioRepo = OnlineAudioRepository(onlineRepo)
     private val searchQueryFlow = MutableStateFlow("")
 
     val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
@@ -134,6 +139,24 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = null
+            )
+
+    val favoriteRadioStations: StateFlow<List<RadioStationItem>> =
+        prefsRepository.favoriteRadioJson
+            .map { OnlineAudioParsers.decodeRadioStations(it) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList()
+            )
+
+    val subscribedPodcasts: StateFlow<List<PodcastShowItem>> =
+        prefsRepository.subscribedPodcastsJson
+            .map { OnlineAudioParsers.decodePodcastShows(it) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList()
             )
 
     init {
@@ -470,6 +493,32 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
                 (listOf(city) + current).take(8)
             }
             prefsRepository.saveWeatherCitiesJson(OnlinePhase2Parsers.encodeSavedCities(updated))
+        }
+    }
+
+    fun toggleFavoriteRadio(station: RadioStationItem) {
+        viewModelScope.launch {
+            val current = favoriteRadioStations.value
+            val exists = current.any { it.id == station.id || it.streamUrl == station.streamUrl }
+            val updated = if (exists) {
+                current.filterNot { it.id == station.id || it.streamUrl == station.streamUrl }
+            } else {
+                (listOf(station) + current).take(50)
+            }
+            prefsRepository.saveFavoriteRadioJson(OnlineAudioParsers.encodeRadioStations(updated))
+        }
+    }
+
+    fun toggleSubscribedPodcast(show: PodcastShowItem) {
+        viewModelScope.launch {
+            val current = subscribedPodcasts.value
+            val exists = current.any { it.feedUrl == show.feedUrl }
+            val updated = if (exists) {
+                current.filterNot { it.feedUrl == show.feedUrl }
+            } else {
+                (listOf(show) + current).take(40)
+            }
+            prefsRepository.saveSubscribedPodcastsJson(OnlineAudioParsers.encodePodcastShows(updated))
         }
     }
 

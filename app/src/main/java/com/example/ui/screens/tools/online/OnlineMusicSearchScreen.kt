@@ -21,13 +21,15 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Podcasts
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -35,10 +37,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,19 +50,30 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.network.MusicTrackItem
+import com.example.network.OnlineAudioRepository
 import com.example.network.OnlinePhase2Repository
+import com.example.network.PodcastShowItem
+import com.example.network.RadioStationItem
+import com.example.service.AudioQueueItem
+import com.example.service.BackgroundMediaController
 import com.example.ui.components.ToolTopAppBar
-import com.example.util.rememberOnlineSpeechPlayer
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnlineMusicSearchScreen(
     phase2Repo: OnlinePhase2Repository,
+    audioRepo: OnlineAudioRepository,
+    favoriteRadioStations: List<RadioStationItem>,
+    subscribedPodcasts: List<PodcastShowItem>,
+    onToggleFavoriteRadio: (RadioStationItem) -> Unit,
+    onToggleSubscribePodcast: (PodcastShowItem) -> Unit,
     isOnline: Boolean,
     onRefreshConnectivity: () -> Unit,
     isFavorite: Boolean,
@@ -68,7 +83,112 @@ fun OnlineMusicSearchScreen(
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val audioPlayer = rememberOnlineSpeechPlayer()
+    val mediaState by BackgroundMediaController.state.collectAsStateWithLifecycle()
+
+    var activeTab by rememberSaveable { mutableIntStateOf(0) }
+
+    fun showMessage(msg: String) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            ToolTopAppBar(
+                title = "音频播放器 · 电台与播客",
+                isFavorite = isFavorite,
+                onBack = onBack,
+                onToggleFavorite = onToggleFavorite,
+                hapticEnabled = hapticEnabled
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            TabRow(
+                selectedTabIndex = activeTab,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 720.dp)
+            ) {
+                Tab(
+                    selected = activeTab == 0,
+                    onClick = { activeTab = 0 },
+                    text = { Text("全球电台") },
+                    icon = { Icon(Icons.Rounded.Radio, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("audio_tab_radio")
+                )
+                Tab(
+                    selected = activeTab == 1,
+                    onClick = { activeTab = 1 },
+                    text = { Text("完整播客") },
+                    icon = { Icon(Icons.Rounded.Podcasts, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("audio_tab_podcast")
+                )
+                Tab(
+                    selected = activeTab == 2,
+                    onClick = { activeTab = 2 },
+                    text = { Text("曲库试听") },
+                    icon = { Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("audio_tab_itunes")
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                when (activeTab) {
+                    0 -> RadioBrowserTab(
+                        audioRepo = audioRepo,
+                        mediaState = mediaState,
+                        favoriteStations = favoriteRadioStations,
+                        onToggleFavoriteStation = onToggleFavoriteRadio,
+                        isOnline = isOnline,
+                        onRefreshConnectivity = onRefreshConnectivity,
+                        onShowMessage = ::showMessage
+                    )
+                    1 -> PodcastPlayerTab(
+                        audioRepo = audioRepo,
+                        mediaState = mediaState,
+                        subscribedShows = subscribedPodcasts,
+                        onToggleSubscribe = onToggleSubscribePodcast,
+                        isOnline = isOnline,
+                        onRefreshConnectivity = onRefreshConnectivity,
+                        onShowMessage = ::showMessage
+                    )
+                    else -> ItunesPreviewTab(
+                        phase2Repo = phase2Repo,
+                        isOnline = isOnline,
+                        onRefreshConnectivity = onRefreshConnectivity,
+                        onShowMessage = ::showMessage
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ItunesPreviewTab(
+    phase2Repo: OnlinePhase2Repository,
+    isOnline: Boolean,
+    onRefreshConnectivity: () -> Unit,
+    onShowMessage: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val mediaState by BackgroundMediaController.state.collectAsStateWithLifecycle()
 
     val regions = remember { listOf("cn" to "中国区", "us" to "美国区", "jp" to "日本区", "gb" to "英国区") }
     var country by rememberSaveable { mutableStateOf("cn") }
@@ -79,7 +199,6 @@ fun OnlineMusicSearchScreen(
 
     fun searchMusic(q: String = query) {
         onRefreshConnectivity()
-        audioPlayer.stopAll()
         scope.launch {
             isLoading = true
             errorMsg = null
@@ -94,184 +213,173 @@ fun OnlineMusicSearchScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            ToolTopAppBar(
-                title = "音乐试听与专辑检索",
-                isFavorite = isFavorite,
-                onBack = onBack,
-                onToggleFavorite = onToggleFavorite,
-                hapticEnabled = hapticEnabled
+    fun playPreviewAt(index: Int) {
+        val playable = tracks.filter { !it.previewUrl.isNullOrBlank() }
+        val target = tracks.getOrNull(index) ?: return
+        if (target.previewUrl.isNullOrBlank()) {
+            onShowMessage("该曲目暂未提供官方试听流")
+            return
+        }
+        val queue = playable.map { tr ->
+            AudioQueueItem(
+                id = "itunes_${tr.previewUrl.hashCode()}",
+                title = tr.trackName,
+                subtitle = "${tr.artistName} · 《${tr.albumName}》",
+                streamUrl = tr.previewUrl!!,
+                sourceLabel = "iTunes 30秒试听",
+                isLive = false,
+                durationHintMs = 30_000L
             )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 720.dp),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+        }
+        val qIdx = playable.indexOfFirst { it.previewUrl == target.previewUrl }.coerceAtLeast(0)
+        BackgroundMediaController.playQueue(context, queue, qIdx, onShowMessage)
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = 720.dp),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            OnlineStatusStrip(
+                isOnline = isOnline,
+                statusSubtitle = "iTunes 公开曲库元数据检索（因版权限制官方仅提供 30 秒原声试听，如需完整长听请切换至「全球电台」或「完整播客」）",
+                onRefresh = onRefreshConnectivity
+            )
+        }
+
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.8f))
             ) {
-                item {
-                    OnlineStatusStrip(
-                        isOnline = isOnline,
-                        statusSubtitle = "接入 iTunes 公开曲库元数据，支持全球区域切换检索与 30 秒原声试听",
-                        onRefresh = { onRefreshConnectivity() }
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("输入歌手名、歌名或专辑关键字") },
+                        leadingIcon = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("music_query_input")
                     )
-                }
 
-                item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.8f))
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = query,
-                                onValueChange = { query = it },
-                                label = { Text("输入歌手名、歌名或专辑关键字") },
-                                leadingIcon = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
-                                singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("music_query_input")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        regions.forEach { (code, label) ->
+                            FilterChip(
+                                selected = country == code,
+                                onClick = { country = code },
+                                label = { Text(label) }
                             )
-
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                regions.forEach { (code, label) ->
-                                    FilterChip(
-                                        selected = country == code,
-                                        onClick = { country = code },
-                                        label = { Text(label) }
-                                    )
-                                }
-                            }
-
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("周杰伦", "陈奕迅", "Taylor Swift", "Joe Hisaishi", "Coldplay").forEach { hot ->
-                                    AssistChip(
-                                        onClick = {
-                                            query = hot
-                                            if (isOnline) searchMusic(hot)
-                                        },
-                                        label = { Text(hot) }
-                                    )
-                                }
-                            }
-
-                            Button(
-                                onClick = { searchMusic() },
-                                enabled = isOnline && !isLoading && query.isNotBlank(),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("music_search_button")
-                            ) {
-                                Text(if (isLoading) "正在检索曲库…" else "搜索曲目与试听")
-                            }
                         }
                     }
-                }
 
-                if (isLoading) {
-                    item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(10.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("正在从 iTunes 曲库拉取…", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-
-                if (errorMsg != null) {
-                    item { OnlineErrorCard(errorMsg!!) }
-                }
-
-                itemsIndexed(tracks) { idx, track ->
-                    val tagId = "itunes_track_$idx"
-                    val isPlayingThis = audioPlayer.isPlaying && audioPlayer.activeUtteranceId == tagId
-                    val mins = track.durationSec / 60
-                    val secs = track.durationSec % 60
-                    val durText = if (track.durationSec > 0) String.format("%d:%02d", mins, secs) else "-"
-
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            width = if (isPlayingThis) 1.2.dp else 0.6.dp,
-                            color = if (isPlayingThis) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(track.trackName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                                Text(
-                                    text = "${track.artistName} · 《${track.albumName}》",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                val meta = listOfNotNull(
-                                    track.genre,
-                                    track.releaseYear,
-                                    "时长 $durText"
-                                ).joinToString(" · ")
-                                Text(
-                                    text = meta,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            FilledTonalIconButton(
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("周杰伦", "陈奕迅", "Taylor Swift", "Joe Hisaishi", "Coldplay").forEach { hot ->
+                            AssistChip(
                                 onClick = {
-                                    if (track.previewUrl.isNullOrBlank()) {
-                                        scope.launch { snackbarHostState.showSnackbar("该曲目暂未提供官方试听流") }
-                                    } else {
-                                        audioPlayer.playAudioUrlOrTts(
-                                            audioUrl = track.previewUrl,
-                                            fallbackText = "",
-                                            fallbackLangCode = "en",
-                                            tagId = tagId
-                                        ) { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
-                                    }
+                                    query = hot
+                                    if (isOnline) searchMusic(hot)
                                 },
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            ) {
-                                Icon(
-                                    imageVector = if (isPlayingThis) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                                    contentDescription = if (isPlayingThis) "停止试听" else "试听 30 秒片段",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                                label = { Text(hot) }
+                            )
                         }
                     }
-                }
 
-                item { Spacer(modifier = Modifier.height(12.dp)) }
+                    Button(
+                        onClick = { searchMusic() },
+                        enabled = isOnline && !isLoading && query.isNotBlank(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("music_search_button")
+                    ) {
+                        Text(if (isLoading) "正在检索曲库…" else "搜索曲目与试听")
+                    }
+                }
             }
         }
+
+        if (isLoading) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("正在从 iTunes 曲库拉取…", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        if (errorMsg != null) {
+            item { OnlineErrorCard(errorMsg!!) }
+        }
+
+        itemsIndexed(tracks) { idx, track ->
+            val tagId = "itunes_${track.previewUrl?.hashCode() ?: idx}"
+            val isCurrent = mediaState.activeUtteranceId == tagId
+            val isPlayingThis = isCurrent && (mediaState.isPlaying || mediaState.isBuffering)
+            val mins = track.durationSec / 60
+            val secs = track.durationSec % 60
+            val durText = if (track.durationSec > 0) String.format("%d:%02d", mins, secs) else "-"
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    width = if (isCurrent) 1.2.dp else 0.6.dp,
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(track.trackName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        Text(
+                            text = "${track.artistName} · 《${track.albumName}》",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        val meta = listOfNotNull(
+                            track.genre,
+                            track.releaseYear,
+                            "原曲 $durText · 官方 30s 试听"
+                        ).joinToString(" · ")
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    FilledTonalIconButton(onClick = { playPreviewAt(idx) }) {
+                        Icon(
+                            imageVector = if (isPlayingThis) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlayingThis) "暂停试听" else "试听 30 秒片段",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(76.dp)) }
     }
 }

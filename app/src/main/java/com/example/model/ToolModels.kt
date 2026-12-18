@@ -806,8 +806,8 @@ object ToolboxCatalog {
         ),
         ToolSpec(
             id = ToolId.ONLINE_MUSIC_SEARCH,
-            title = "音乐试听与专辑检索",
-            subtitle = "全球歌手专辑信息检索与30秒官方试听",
+            title = "音频播放器 · 电台与播客",
+            subtitle = "全球免费电台、完整播客收听与曲库试听",
             category = ToolCategory.ONLINE_KNOWLEDGE,
             icon = Icons.Rounded.MusicNote,
             tintColor = AccentRose,
