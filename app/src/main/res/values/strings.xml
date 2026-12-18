@@ -19,4 +19,29 @@
     <string name="cd_favorite">收藏到常用</string>
     <string name="cd_unfavorite">从常用移除</string>
     <string name="cd_copy">复制结果</string>
+
+    <string name="shortcut_calc_short">计算器+</string>
+    <string name="shortcut_calc_long">打开计算器与计算历史</string>
+    <string name="shortcut_todo_short">待办清单</string>
+    <string name="shortcut_todo_long">记录并勾选今日待办事项</string>
+    <string name="shortcut_pomodoro_short">番茄专注</string>
+    <string name="shortcut_pomodoro_long">开始后台专注倒计时</string>
+    <string name="shortcut_scan_short">短链与扫码</string>
+    <string name="shortcut_scan_long">二维码解析与短链展开</string>
+
+    <string name="tile_fill_light">补光灯</string>
+    <string name="tile_pomodoro">番茄专注</string>
+
+    <string name="widget_todo_label">待办清单（离线可勾选）</string>
+    <string name="widget_todo_desc">直接勾选桌面待办或快速新增任务（纯离线）</string>
+    <string name="widget_days_label">数日子倒数日（离线）</string>
+    <string name="widget_days_desc">展示置顶重要纪念日、考试与节日倒数天数</string>
+    <string name="widget_counter_label">桌面计数器（离线 +-）</string>
+    <string name="widget_counter_desc">直接在桌面加减计数并实时同步至本地库</string>
+    <string name="widget_pomodoro_label">番茄专注启动卡（离线）</string>
+    <string name="widget_pomodoro_desc">查看今日专注分钟数或一键开启 25 分钟专注</string>
+    <string name="widget_weather_label">城市天气与空气（缓存）</string>
+    <string name="widget_weather_desc">展示收藏城市的最新温度、天气与 EU AQI，支持手动刷新</string>
+    <string name="widget_currency_label">汇率速查卡（缓存）</string>
+    <string name="widget_currency_desc">展示缓存的主要汇率基准与手动更新按钮</string>
 </resources>

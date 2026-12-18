@@ -1,10 +1,20 @@
 package com.example.ui.screens.hub
 
+import android.Manifest
+import android.app.StatusBarManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.pm.PackageManager
+import android.graphics.drawable.Icon as AndroidIcon
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,17 +28,25 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -44,27 +62,185 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.BuildConfig
+import com.example.R
+import com.example.data.BackgroundSyncSettings
 import com.example.model.ToolboxCatalog
+import com.example.service.FillLightTileService
+import com.example.service.PomodoroTileService
 import com.example.ui.theme.ThemeMode
 import com.example.viewmodel.LocalDataSummary
 import com.example.viewmodel.ToolboxUiState
+import com.example.widget.CounterWidgetReceiver
+import com.example.widget.CurrencyWidgetReceiver
+import com.example.widget.DaysCounterWidgetReceiver
+import com.example.widget.PomodoroWidgetReceiver
+import com.example.widget.TodoWidgetReceiver
+import com.example.widget.WeatherWidgetReceiver
 
+private data class WidgetPinEntry(
+    val title: String,
+    val subtitle: String,
+    val receiverClass: Class<*>,
+    val testTag: String
+)
+
+private data class QuickTilePinEntry(
+    val title: String,
+    val subtitle: String,
+    val serviceClass: Class<*>,
+    val iconRes: Int,
+    val testTag: String
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
     uiState: ToolboxUiState,
     localSummary: LocalDataSummary,
+    backgroundSyncSettings: BackgroundSyncSettings = BackgroundSyncSettings(),
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onHapticChange: (Boolean) -> Unit,
+    onUpdateSyncSettings: ((BackgroundSyncSettings) -> BackgroundSyncSettings) -> Unit = {},
+    onTriggerImmediateSync: () -> Unit = {},
+    onShowMessage: (String) -> Unit = {},
     onResetLocalData: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var notifGranted by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
+        )
+    }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notifGranted = granted
+        if (granted) {
+            onShowMessage("已获得系统通知权限，可正常接收计时完成与后台预警通知")
+        } else {
+            onShowMessage("未授予通知权限，计时与预警通知将不会弹出")
+        }
+    }
+
+    val widgetEntries = remember {
+        listOf(
+            WidgetPinEntry(
+                title = "待办清单",
+                subtitle = "桌面直显未完成任务，支持一键勾选打卡",
+                receiverClass = TodoWidgetReceiver::class.java,
+                testTag = "pin_widget_todo"
+            ),
+            WidgetPinEntry(
+                title = "重要日子倒数",
+                subtitle = "置顶纪念日或目标日倒计时看板",
+                receiverClass = DaysCounterWidgetReceiver::class.java,
+                testTag = "pin_widget_days"
+            ),
+            WidgetPinEntry(
+                title = "快捷计数器",
+                subtitle = "桌面直接 +1 / -1 步进并同步数据库",
+                receiverClass = CounterWidgetReceiver::class.java,
+                testTag = "pin_widget_counter"
+            ),
+            WidgetPinEntry(
+                title = "番茄专注",
+                subtitle = "展示累计专注时长与一键直达专注页面",
+                receiverClass = PomodoroWidgetReceiver::class.java,
+                testTag = "pin_widget_pomodoro"
+            ),
+            WidgetPinEntry(
+                title = "天气实况",
+                subtitle = "展示常驻城市温度、天气与 AQI，支持手动刷新",
+                receiverClass = WeatherWidgetReceiver::class.java,
+                testTag = "pin_widget_weather"
+            ),
+            WidgetPinEntry(
+                title = "实时汇率",
+                subtitle = "展示最新基准汇率速览与快捷刷新按钮",
+                receiverClass = CurrencyWidgetReceiver::class.java,
+                testTag = "pin_widget_currency"
+            )
+        )
+    }
+
+    val quickTileEntries = remember {
+        listOf(
+            QuickTilePinEntry(
+                title = "屏幕补光灯",
+                subtitle = "下拉控制中心一键打开全屏补光灯",
+                serviceClass = FillLightTileService::class.java,
+                iconRes = R.drawable.ic_tile_light,
+                testTag = "pin_tile_light"
+            ),
+            QuickTilePinEntry(
+                title = "番茄专注",
+                subtitle = "查看实时计时状态或一键开启 25 分钟专注",
+                serviceClass = PomodoroTileService::class.java,
+                iconRes = R.drawable.ic_tile_pomodoro,
+                testTag = "pin_tile_pomodoro"
+            )
+        )
+    }
+
+    fun requestPinWidget(entry: WidgetPinEntry) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = AppWidgetManager.getInstance(context)
+            if (manager.isRequestPinAppWidgetSupported) {
+                val ok = manager.requestPinAppWidget(
+                    ComponentName(context, entry.receiverClass),
+                    null,
+                    null
+                )
+                onShowMessage(
+                    if (ok) "已向桌面发起「${entry.title}」小组件添加请求"
+                    else "请长按系统桌面空白处，在「轻巧工具箱」中添加小组件"
+                )
+                return
+            }
+        }
+        onShowMessage("当前桌面不支持应用内固定，请长按桌面空白处添加「${entry.title}」小组件")
+    }
+
+    fun requestPinQuickTile(entry: QuickTilePinEntry) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val sbm = context.getSystemService(StatusBarManager::class.java)
+            if (sbm != null) {
+                sbm.requestAddTileService(
+                    ComponentName(context, entry.serviceClass),
+                    entry.title,
+                    AndroidIcon.createWithResource(context, entry.iconRes),
+                    context.mainExecutor
+                ) { result ->
+                    when (result) {
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ->
+                            onShowMessage("已添加「${entry.title}」到系统快捷设置面板")
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
+                            onShowMessage("「${entry.title}」已在系统快捷设置面板中")
+                    }
+                }
+                return
+            }
+        }
+        onShowMessage("请下拉系统控制中心，点击编辑按钮添加「${entry.title}」快捷磁贴")
+    }
 
     if (showPrivacyDialog) {
         AlertDialog(
@@ -73,8 +249,9 @@ fun ProfileScreen(
             text = {
                 Text(
                     text = "1. 离线优先与模块隔离：「单机」四大模块共 ${ToolboxCatalog.offlineTools.size} 项效率工具与小游戏支持 100% 离线本地运行；「联网」标签页四大分类共 ${ToolboxCatalog.onlineTools.size} 项工具按需请求免密钥公共接口。\n\n" +
-                        "2. 开源零追踪承诺：本应用为开源项目，不集成广告或第三方追踪分析 SDK，绝不收集或上传任何个人身份信息与操作日志；所有计算历史、提词台本、待办、分账与游戏最高纪录均保存在本机私有沙盒。\n\n" +
-                        "3. 最小化权限说明：图片保存与扫码采用系统照片选择器及 MediaStore / FileProvider，无需存储权限；「分贝仪」仅按需请求麦克风（RECORD_AUDIO）并在内存换算分贝；网络权限（INTERNET / ACCESS_NETWORK_STATE）仅用于「联网」页用户主动发起的公共接口查询。",
+                        "2. 开源零追踪承诺：本应用为开源项目，不集成广告或第三方追踪分析 SDK，绝不收集或上传任何个人身份信息与操作日志；所有计算历史、提词台本、待办、分账、小组件缓存与游戏最高纪录均保存在本机私有沙盒。\n\n" +
+                        "3. 前台服务与省电同步说明：仅当您主动启动番茄专注、多路倒计时或语音/试听播放时，应用才按 Android 系统规范启动对应的前台通知服务并在结束时自动停止；低功耗后台定时同步（WorkManager）默认关闭，仅在您手动开启后按 Wi-Fi 与电量约束刷新汇率、天气或地震/RSS 摘要。\n\n" +
+                        "4. 最小化权限说明：图片保存与扫码采用系统照片选择器及 MediaStore / FileProvider，无需存储权限；「分贝仪」仅按需请求麦克风（RECORD_AUDIO）；通知权限（POST_NOTIFICATIONS）仅在计时提醒或开启后台预警时按需申请。",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -125,7 +302,7 @@ fun ProfileScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "本地存储管理、外观自定义与合规信息",
+                    text = "后台运行、桌面小组件、外观自定义与合规信息",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -164,6 +341,368 @@ fun ProfileScreen(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(34.dp)
                         )
+                    }
+                }
+            }
+
+            // Background Sync & Notification Settings
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 1.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Sync,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "后台定时同步与预警",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(
+                                        text = "使用系统 WorkManager 低功耗调度，默认关闭不常驻",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = backgroundSyncSettings.syncEnabled,
+                                onCheckedChange = { enabled ->
+                                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifGranted) {
+                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    onUpdateSyncSettings { it.copy(syncEnabled = enabled) }
+                                },
+                                modifier = Modifier.testTag("bg_sync_master_switch")
+                            )
+                        }
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifGranted) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.NotificationsActive,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.secondary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "授予通知权限后可弹出计时结束与预警提醒",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        },
+                                        modifier = Modifier.testTag("request_notification_permission_button")
+                                    ) {
+                                        Text("去开启")
+                                    }
+                                }
+                            }
+                        }
+
+                        if (backgroundSyncSettings.syncEnabled) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("仅在 Wi-Fi 下执行后台同步", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = "避免消耗蜂窝移动网络流量",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = backgroundSyncSettings.wifiOnly,
+                                    onCheckedChange = { checked ->
+                                        onUpdateSyncSettings { it.copy(wifiOnly = checked) }
+                                    },
+                                    modifier = Modifier.testTag("bg_sync_wifi_only_switch")
+                                )
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "同步间隔周期",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf(3, 6, 12, 24).forEach { hours ->
+                                        FilterChip(
+                                            selected = backgroundSyncSettings.intervalHours == hours,
+                                            onClick = {
+                                                onUpdateSyncSettings { it.copy(intervalHours = hours) }
+                                            },
+                                            label = { Text("每 ${hours} 小时") },
+                                            modifier = Modifier.testTag("bg_sync_interval_${hours}h")
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("同步汇率缓存与常驻天气", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = "自动刷新桌面汇率与天气小组件数据",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = backgroundSyncSettings.syncRatesAndWeather,
+                                    onCheckedChange = { checked ->
+                                        onUpdateSyncSettings { it.copy(syncRatesAndWeather = checked) }
+                                    },
+                                    modifier = Modifier.testTag("bg_sync_rates_weather_switch")
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("全球强震预警通知 (USGS)", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = "发现高于设定震级的新近 24 小时地震时推送提醒",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = backgroundSyncSettings.earthquakeAlertEnabled,
+                                    onCheckedChange = { checked ->
+                                        onUpdateSyncSettings { it.copy(earthquakeAlertEnabled = checked) }
+                                    },
+                                    modifier = Modifier.testTag("bg_sync_quake_switch")
+                                )
+                            }
+
+                            if (backgroundSyncSettings.earthquakeAlertEnabled) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf(5.0, 5.5, 6.0, 6.5).forEach { mag ->
+                                        FilterChip(
+                                            selected = kotlin.math.abs(backgroundSyncSettings.earthquakeMinMagnitude - mag) < 0.05,
+                                            onClick = {
+                                                onUpdateSyncSettings { it.copy(earthquakeMinMagnitude = mag) }
+                                            },
+                                            label = { Text("≥ M$mag") },
+                                            modifier = Modifier.testTag("bg_sync_quake_mag_${mag.toString().replace('.', '_')}")
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("RSS 订阅新文章摘要提醒", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = "首个已订阅 RSS 源有新标题时发送通知摘要",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = backgroundSyncSettings.rssDigestEnabled,
+                                    onCheckedChange = { checked ->
+                                        onUpdateSyncSettings { it.copy(rssDigestEnabled = checked) }
+                                    },
+                                    modifier = Modifier.testTag("bg_sync_rss_switch")
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = backgroundSyncSettings.lastSyncSummary.ifBlank { "尚未执行后台数据同步" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            FilledTonalButton(
+                                onClick = {
+                                    onTriggerImmediateSync()
+                                    onShowMessage("已加入后台同步队列，将在联网时自动更新缓存")
+                                },
+                                modifier = Modifier.testTag("bg_sync_now_button")
+                            ) {
+                                Text("立即同步")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Home Widgets & Quick Settings Tiles
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 1.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Widgets,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "桌面小组件与系统快捷入口",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "支持 6 款 Glance 桌面小组件、4 项长按快捷方式与 2 个状态栏磁贴",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        widgetEntries.forEachIndexed { index, entry ->
+                            if (index > 0) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(entry.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        text = entry.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                OutlinedButton(
+                                    onClick = { requestPinWidget(entry) },
+                                    modifier = Modifier.testTag(entry.testTag)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AddToHomeScreen,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("添加")
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "控制中心快捷磁贴",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+
+                        quickTileEntries.forEach { tile ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(tile.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        text = tile.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                OutlinedButton(
+                                    onClick = { requestPinQuickTile(tile) },
+                                    modifier = Modifier.testTag(tile.testTag)
+                                ) {
+                                    Text("添加磁贴")
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -378,11 +917,11 @@ fun ProfileScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "开源承诺 · 离线与联网权限说明",
+                                text = "开源承诺 · 离线、联网与后台权限说明",
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "46项单机纯离线 · ${ToolboxCatalog.onlineTools.size}项免密钥公共接口 · 无广告无追踪（点击查看详情）",
+                                text = "46项单机纯离线 · ${ToolboxCatalog.onlineTools.size}项免密钥公共接口 · 按需前台服务（点击查看详情）",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -395,3 +934,4 @@ fun ProfileScreen(
         }
     }
 }
+

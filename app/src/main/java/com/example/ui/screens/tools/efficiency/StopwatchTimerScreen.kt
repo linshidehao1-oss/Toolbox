@@ -1,6 +1,10 @@
 package com.example.ui.screens.tools.efficiency
 
+import android.Manifest
+import android.os.Build
 import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +52,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,7 +69,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.R
+import com.example.service.ActiveTimerController
+import com.example.service.ToolboxNotificationHelper
 import com.example.ui.components.ToolTopAppBar
 import com.example.ui.theme.AccentCoral
 import com.example.ui.theme.AccentEmerald
@@ -86,15 +90,6 @@ private data class StopwatchLap(
     val number: Int,
     val splitMs: Long,
     val totalMs: Long
-)
-
-private data class MultiCountdownItem(
-    val id: Int,
-    val label: String,
-    val totalMs: Long,
-    val remainingMs: Long,
-    val isRunning: Boolean,
-    val endElapsedMs: Long = 0L
 )
 
 fun formatStopwatchMillis(millis: Long): String {
@@ -130,10 +125,11 @@ fun StopwatchTimerScreen(
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
     val playingResId by SoundAlertHelper.playingResId.collectAsStateWithLifecycle()
+    val timers by ActiveTimerController.countdownTimers.collectAsStateWithLifecycle()
 
-    DisposableEffect(Unit) {
-        onDispose { SoundAlertHelper.stop() }
-    }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ -> }
 
     var mode by remember { mutableStateOf(TimerTabMode.STOPWATCH) }
 
@@ -157,15 +153,6 @@ fun StopwatchTimerScreen(
         }
     }
 
-    // Multi countdown timers state
-    var nextTimerId by remember { mutableIntStateOf(3) }
-    val timers = remember {
-        mutableStateListOf(
-            MultiCountdownItem(1, "泡茶 / 咖啡", 3 * 60_000L, 3 * 60_000L, false),
-            MultiCountdownItem(2, "煮面 / 面膜", 10 * 60_000L, 10 * 60_000L, false)
-        )
-    }
-
     val anyTimerRunning = timers.any { it.isRunning }
 
     DisposableEffect(swRunning, anyTimerRunning, view) {
@@ -174,35 +161,16 @@ fun StopwatchTimerScreen(
         onDispose { view.keepScreenOn = prev }
     }
 
-    LaunchedEffect(anyTimerRunning) {
-        if (!anyTimerRunning) return@LaunchedEffect
-        while (isActive) {
-            delay(100L)
-            val nowMs = SystemClock.elapsedRealtime()
-
-            var anyJustFinished = false
-            for (i in timers.indices) {
-                val item = timers[i]
-                if (item.isRunning) {
-                    val nextRem = (item.endElapsedMs - nowMs).coerceAtLeast(0L)
-                    if (nextRem == 0L) {
-                        timers[i] = item.copy(remainingMs = 0L, isRunning = false, endElapsedMs = 0L)
-                        anyJustFinished = true
-                    } else {
-                        timers[i] = item.copy(remainingMs = nextRem)
-                    }
-                }
-            }
-            if (anyJustFinished) {
-                SoundAlertHelper.play(context, R.raw.pomodoro_bell)
-                if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            }
-            if (timers.none { it.isRunning }) break
-        }
-    }
-
     val fastestLapSplit = if (laps.size >= 2) laps.minOf { it.splitMs } else null
     val slowestLapSplit = if (laps.size >= 2) laps.maxOf { it.splitMs } else null
+
+    fun ensureNotificationPermForCountdown() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !ToolboxNotificationHelper.hasNotificationPermission(context)
+        ) {
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     @Composable
     fun StopwatchPanel() {
@@ -417,7 +385,7 @@ fun StopwatchTimerScreen(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("快捷添加倒计时", style = MaterialTheme.typography.titleMedium)
+                    Text("快捷添加倒计时（支持后台持续通知运行）", style = MaterialTheme.typography.titleMedium)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -433,17 +401,8 @@ fun StopwatchTimerScreen(
                             FilterChip(
                                 selected = false,
                                 onClick = {
-                                    val ms = mins * 60_000L
-                                    timers.add(
-                                        MultiCountdownItem(
-                                            id = nextTimerId++,
-                                            label = "${mins}分钟计时",
-                                            totalMs = ms,
-                                            remainingMs = ms,
-                                            isRunning = true,
-                                            endElapsedMs = SystemClock.elapsedRealtime() + ms
-                                        )
-                                    )
+                                    ensureNotificationPermForCountdown()
+                                    ActiveTimerController.addAndStartCountdown(context, mins)
                                 },
                                 leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp)) },
                                 label = { Text(label) }
@@ -453,7 +412,7 @@ fun StopwatchTimerScreen(
                 }
             }
 
-            timers.forEachIndexed { idx, timer ->
+            timers.forEach { timer ->
                 val progress = if (timer.totalMs > 0L) {
                     (timer.remainingMs.toFloat() / timer.totalMs.toFloat()).coerceIn(0f, 1f)
                 } else 0f
@@ -487,7 +446,7 @@ fun StopwatchTimerScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = if (timer.remainingMs == 0L) AccentCoral else BrandIndigo
                                 )
-                                IconButton(onClick = { timers.removeAt(idx) }) {
+                                IconButton(onClick = { ActiveTimerController.removeCountdown(context, timer.id) }) {
                                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "删除")
                                 }
                             }
@@ -508,9 +467,7 @@ fun StopwatchTimerScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
-                                onClick = {
-                                    timers[idx] = timer.copy(remainingMs = timer.totalMs, isRunning = false, endElapsedMs = 0L)
-                                },
+                                onClick = { ActiveTimerController.resetCountdown(context, timer.id) },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
@@ -518,22 +475,8 @@ fun StopwatchTimerScreen(
                             }
                             Button(
                                 onClick = {
-                                    val nowMs = SystemClock.elapsedRealtime()
-                                    if (timer.isRunning) {
-                                        val frozenRem = (timer.endElapsedMs - nowMs).coerceAtLeast(0L)
-                                        timers[idx] = timer.copy(
-                                            remainingMs = frozenRem,
-                                            isRunning = false,
-                                            endElapsedMs = 0L
-                                        )
-                                    } else {
-                                        val resetIfDone = if (timer.remainingMs == 0L) timer.totalMs else timer.remainingMs
-                                        timers[idx] = timer.copy(
-                                            remainingMs = resetIfDone,
-                                            isRunning = true,
-                                            endElapsedMs = nowMs + resetIfDone
-                                        )
-                                    }
+                                    if (!timer.isRunning) ensureNotificationPermForCountdown()
+                                    ActiveTimerController.toggleCountdownRunPause(context, timer.id)
                                 },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)

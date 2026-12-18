@@ -12,11 +12,53 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.ToolId
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 private val Context.toolboxDataStore: DataStore<Preferences> by preferencesDataStore(name = "toolbox_prefs")
 
+@Serializable
+data class BackgroundSyncSettings(
+    val syncEnabled: Boolean = false,
+    val wifiOnly: Boolean = true,
+    val intervalHours: Int = 6,
+    val syncRatesAndWeather: Boolean = true,
+    val earthquakeAlertEnabled: Boolean = false,
+    val earthquakeMinMagnitude: Double = 6.0,
+    val rssDigestEnabled: Boolean = false,
+    val lastSyncAtMillis: Long = 0L,
+    val lastSyncSummary: String = "",
+    val lastAlertedQuakeId: String = ""
+)
+
+@Serializable
+data class CachedWidgetWeather(
+    val cityName: String,
+    val country: String = "",
+    val currentTemp: Double,
+    val tempUnit: String = "°C",
+    val weatherCode: Int = 0,
+    val weatherDesc: String = "晴朗",
+    val euAqi: Int? = null,
+    val updatedAtMillis: Long = 0L
+)
+
+@Serializable
+data class CachedRssDigest(
+    val feedTitle: String,
+    val latestHeadline: String,
+    val articleCount: Int,
+    val updatedAtMillis: Long = 0L
+)
+
 class PreferencesRepository(private val context: Context) {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
 
     private object Keys {
         val FAVORITES = stringSetPreferencesKey("favorite_tools")
@@ -29,6 +71,9 @@ class PreferencesRepository(private val context: Context) {
         val CACHED_RATES_TIME = longPreferencesKey("cached_rates_time")
         val RSS_FEEDS_JSON = stringPreferencesKey("rss_feeds_json")
         val SAVED_CITIES_JSON = stringPreferencesKey("saved_weather_cities_json")
+        val BG_SYNC_SETTINGS_JSON = stringPreferencesKey("bg_sync_settings_json")
+        val CACHED_WIDGET_WEATHER_JSON = stringPreferencesKey("cached_widget_weather_json")
+        val CACHED_RSS_DIGEST_JSON = stringPreferencesKey("cached_rss_digest_json")
     }
 
     private val defaultFavorites = setOf(
@@ -75,6 +120,36 @@ class PreferencesRepository(private val context: Context) {
     val savedCitiesJson: Flow<String?> = context.toolboxDataStore.data.map { prefs ->
         prefs[Keys.SAVED_CITIES_JSON]
     }
+
+    val backgroundSyncSettings: Flow<BackgroundSyncSettings> = context.toolboxDataStore.data.map { prefs ->
+        decodeSyncSettings(prefs[Keys.BG_SYNC_SETTINGS_JSON])
+    }
+
+    val cachedWidgetWeather: Flow<CachedWidgetWeather?> = context.toolboxDataStore.data.map { prefs ->
+        decodeWidgetWeather(prefs[Keys.CACHED_WIDGET_WEATHER_JSON])
+    }
+
+    val cachedRssDigest: Flow<CachedRssDigest?> = context.toolboxDataStore.data.map { prefs ->
+        decodeRssDigest(prefs[Keys.CACHED_RSS_DIGEST_JSON])
+    }
+
+    suspend fun getBackgroundSyncSettingsSnapshot(): BackgroundSyncSettings =
+        backgroundSyncSettings.first()
+
+    suspend fun getCachedRatesRawSnapshot(): Pair<String?, Long> =
+        cachedRatesSnapshot.first()
+
+    suspend fun getSavedCitiesJsonSnapshot(): String? =
+        savedCitiesJson.first()
+
+    suspend fun getRssFeedsJsonSnapshot(): String? =
+        rssFeedsJson.first()
+
+    suspend fun getCachedWidgetWeatherSnapshot(): CachedWidgetWeather? =
+        cachedWidgetWeather.first()
+
+    suspend fun getCachedRssDigestSnapshot(): CachedRssDigest? =
+        cachedRssDigest.first()
 
     suspend fun toggleFavorite(toolKey: String) {
         context.toolboxDataStore.edit { prefs ->
@@ -153,6 +228,8 @@ class PreferencesRepository(private val context: Context) {
         context.toolboxDataStore.edit { prefs ->
             prefs.remove(Keys.CACHED_RATES_JSON)
             prefs.remove(Keys.CACHED_RATES_TIME)
+            prefs.remove(Keys.CACHED_WIDGET_WEATHER_JSON)
+            prefs.remove(Keys.CACHED_RSS_DIGEST_JSON)
         }
     }
 
@@ -166,6 +243,47 @@ class PreferencesRepository(private val context: Context) {
         context.toolboxDataStore.edit { prefs ->
             prefs[Keys.SAVED_CITIES_JSON] = rawJson
         }
+    }
+
+    suspend fun updateBackgroundSyncSettings(transform: (BackgroundSyncSettings) -> BackgroundSyncSettings) {
+        context.toolboxDataStore.edit { prefs ->
+            val current = decodeSyncSettings(prefs[Keys.BG_SYNC_SETTINGS_JSON])
+            val next = transform(current)
+            prefs[Keys.BG_SYNC_SETTINGS_JSON] = json.encodeToString(BackgroundSyncSettings.serializer(), next)
+        }
+    }
+
+    suspend fun saveCachedWidgetWeather(weather: CachedWidgetWeather) {
+        context.toolboxDataStore.edit { prefs ->
+            prefs[Keys.CACHED_WIDGET_WEATHER_JSON] = json.encodeToString(CachedWidgetWeather.serializer(), weather)
+        }
+    }
+
+    suspend fun saveCachedRssDigest(digest: CachedRssDigest) {
+        context.toolboxDataStore.edit { prefs ->
+            prefs[Keys.CACHED_RSS_DIGEST_JSON] = json.encodeToString(CachedRssDigest.serializer(), digest)
+        }
+    }
+
+    private fun decodeSyncSettings(raw: String?): BackgroundSyncSettings {
+        if (raw.isNullOrBlank()) return BackgroundSyncSettings()
+        return runCatching {
+            json.decodeFromString(BackgroundSyncSettings.serializer(), raw)
+        }.getOrDefault(BackgroundSyncSettings())
+    }
+
+    private fun decodeWidgetWeather(raw: String?): CachedWidgetWeather? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            json.decodeFromString(CachedWidgetWeather.serializer(), raw)
+        }.getOrNull()
+    }
+
+    private fun decodeRssDigest(raw: String?): CachedRssDigest? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            json.decodeFromString(CachedRssDigest.serializer(), raw)
+        }.getOrNull()
     }
 
     private fun parseScoresMap(raw: String): Map<String, Int> {

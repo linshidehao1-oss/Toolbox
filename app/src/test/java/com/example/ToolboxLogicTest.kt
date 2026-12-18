@@ -1,14 +1,20 @@
 package com.example
 
 import androidx.compose.ui.graphics.Color
+import com.example.data.BackgroundSyncSettings
 import com.example.model.ToolCategory
 import com.example.model.ToolboxCatalog
 import com.example.network.CityGeoItem
+import com.example.network.EarthquakeEvent
+import com.example.network.ExchangeRateSnapshot
 import com.example.network.OnlineExtraParsers
 import com.example.network.OnlinePayloadParsers
 import com.example.network.OnlinePhase2Parsers
 import com.example.network.SafeUrlValidator
 import com.example.network.mergeCurrencyList
+import com.example.util.ToolboxLinks
+import com.example.widget.WidgetFormatters
+import com.example.worker.BackgroundSyncLogic
 import com.example.ui.screens.tools.efficiency.BitWidth
 import com.example.ui.screens.tools.efficiency.CompareDimension
 import com.example.ui.screens.tools.efficiency.CompareItem
@@ -466,5 +472,73 @@ class ToolboxLogicTest {
         )
         assertEquals(1, launches.size)
         assertEquals("SpaceX", launches[0].provider)
+    }
+
+    @Test
+    fun backgroundSyncAndWidgets_handleAlertsFormattersAndDeepLinksCorrectly() {
+        val defaults = BackgroundSyncSettings()
+        assertFalse(defaults.syncEnabled)
+        assertTrue(defaults.wifiOnly)
+        assertFalse(defaults.earthquakeAlertEnabled)
+        assertFalse(defaults.rssDigestEnabled)
+
+        val now = 1_700_000_000_000L
+        val events = listOf(
+            EarthquakeEvent("q_small", 4.8, "Small Quake", now - 1_000L, 10.0, false, null),
+            EarthquakeEvent("q_stale", 7.2, "Old Major Quake", now - 30 * 3_600_000L, 20.0, false, null),
+            EarthquakeEvent("q_already", 6.5, "Alerted Quake", now - 2_000L, 15.0, false, null),
+            EarthquakeEvent("q_fresh", 6.2, "Fresh Strong Quake", now - 5_000L, 12.0, true, null)
+        )
+        val picked = BackgroundSyncLogic.selectNewEarthquakeAlert(
+            events = events,
+            minMagnitude = 6.0,
+            lastAlertedId = "q_already",
+            nowMillis = now
+        )
+        assertNotNull(picked)
+        assertEquals("q_fresh", picked!!.id)
+
+        assertEquals("就是今天", WidgetFormatters.formatDayEventHeadline(now, now))
+        assertEquals("还有 3 天", WidgetFormatters.formatDayEventHeadline(now + 3 * 86_400_000L, now))
+        assertEquals("已过 2 天", WidgetFormatters.formatDayEventHeadline(now - 2 * 86_400_000L, now))
+
+        val snap = ExchangeRateSnapshot(
+            base = "USD",
+            date = "2026-12-18",
+            rates = mapOf("USD" to 1.0, "CNY" to 7.25),
+            source = "test",
+            fetchedAtMillis = now
+        )
+        assertEquals("100 USD ≈ 725.00 CNY", WidgetFormatters.formatCurrencyWidgetPrimary(snap, "CNY"))
+        assertEquals("暂无缓存汇率", WidgetFormatters.formatCurrencyWidgetPrimary(null, "CNY"))
+        assertEquals("未同步", WidgetFormatters.formatShortSyncTime(0L))
+
+        val fromExtra = ToolboxLinks.parseToolKeyAndAction("pomodoro", "start_pomodoro")
+        assertEquals("pomodoro" to "start_pomodoro", fromExtra)
+
+        val fromUri = ToolboxLinks.parseToolKeyAndAction(
+            extraToolKey = null,
+            extraAction = null,
+            dataScheme = "lighttoolbox",
+            dataHost = "tool",
+            dataLastSegment = "todo_list"
+        )
+        assertEquals("todo_list" to null, fromUri)
+
+        assertNull(
+            ToolboxLinks.parseToolKeyAndAction(
+                extraToolKey = "non_existent_tool",
+                extraAction = null
+            )
+        )
+        assertNull(
+            ToolboxLinks.parseToolKeyAndAction(
+                extraToolKey = null,
+                extraAction = null,
+                dataScheme = "https",
+                dataHost = "tool",
+                dataLastSegment = "calculator"
+            )
+        )
     }
 }

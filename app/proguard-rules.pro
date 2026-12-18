@@ -54,3 +54,20 @@
 -keep class com.google.zxing.** { *; }
 -dontwarn com.google.zxing.**
 
+# Jetpack Glance ActionCallback & Receivers
+-keep class * implements androidx.glance.appwidget.action.ActionCallback {
+    public <init>();
+}
+-keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver {
+    public <init>();
+}
+
+# WorkManager Workers & Data classes
+-keep class * extends androidx.work.CoroutineWorker {
+    public <init>(...);
+}
+-keep,includedescriptorclasses class com.example.data.**$$serializer { *; }
+-keepclassmembers class com.example.data.** {
+    *** Companion;
+}
+

@@ -1,6 +1,9 @@
 package com.example.ui.screens.tools.efficiency
 
-import android.os.SystemClock
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -44,13 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
@@ -66,19 +63,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.PomodoroRecordEntity
+import com.example.service.ActiveTimerController
+import com.example.service.PomodoroFocusMode
+import com.example.service.ToolboxNotificationHelper
 import com.example.ui.components.ToolTopAppBar
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.util.SoundAlertHelper
-import kotlinx.coroutines.delay
 import java.util.Calendar
-
-private enum class FocusMode(val label: String, val defaultMinutes: Int) {
-    FOCUS("专注", 25),
-    SHORT_BREAK("短休", 5),
-    LONG_BREAK("长休", 15)
-}
 
 @Composable
 fun PomodoroScreen(
@@ -90,15 +83,17 @@ fun PomodoroScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    var mode by rememberSaveable { mutableStateOf(FocusMode.FOCUS) }
-    var customFocusMin by rememberSaveable { mutableIntStateOf(25) }
-    var remainingSeconds by rememberSaveable { mutableIntStateOf(25 * 60) }
-    var endElapsedMs by rememberSaveable { mutableLongStateOf(0L) }
-    var isRunning by rememberSaveable { mutableStateOf(false) }
-    var soundEnabled by rememberSaveable { mutableStateOf(true) }
+    @Suppress("UNUSED_VARIABLE")
+    val unusedRecordCallback = onRecordSession
 
-    val activeMinutes = if (mode == FocusMode.FOCUS) customFocusMin else mode.defaultMinutes
-    val totalSeconds = (activeMinutes * 60).coerceAtLeast(60)
+    val timerState by ActiveTimerController.pomodoroState.collectAsStateWithLifecycle()
+    val mode = timerState.mode
+    val customFocusMin = timerState.customFocusMin
+    val remainingSeconds = timerState.remainingSeconds
+    val isRunning = timerState.isRunning
+    val soundEnabled = timerState.soundEnabled
+    val totalSeconds = timerState.totalSeconds
+
     val progress by animateFloatAsState(
         targetValue = (remainingSeconds.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f),
         label = "pomodoro_ring"
@@ -107,9 +102,14 @@ fun PomodoroScreen(
     val haptic = LocalHapticFeedback.current
     val view = LocalView.current
     val context = LocalContext.current
-    val currentSoundEnabled by rememberUpdatedState(soundEnabled)
     val playingResId by SoundAlertHelper.playingResId.collectAsStateWithLifecycle()
     val isBellPlaying = playingResId == R.raw.pomodoro_bell
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        ActiveTimerController.togglePomodoroRunPause(context)
+    }
 
     val todayStartMillis = remember {
         Calendar.getInstance().apply {
@@ -123,9 +123,9 @@ fun PomodoroScreen(
         records.filter { it.completedAt >= todayStartMillis }.sumOf { it.minutes }
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            SoundAlertHelper.stop()
+    LaunchedEffect(timerState.completedJustNow) {
+        if (timerState.completedJustNow && hapticEnabled) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
 
@@ -135,36 +135,10 @@ fun PomodoroScreen(
         onDispose { view.keepScreenOn = prev }
     }
 
-    LaunchedEffect(isRunning, mode) {
-        if (!isRunning) return@LaunchedEffect
-        val targetEndMs = if (endElapsedMs > 0L) {
-            endElapsedMs
-        } else {
-            (SystemClock.elapsedRealtime() + remainingSeconds * 1000L).also { endElapsedMs = it }
-        }
-        while (isRunning && remainingSeconds > 0) {
-            val remMs = (targetEndMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-            remainingSeconds = ((remMs + 999L) / 1000L).toInt().coerceAtMost(totalSeconds)
-            if (remMs == 0L) {
-                isRunning = false
-                endElapsedMs = 0L
-                if (mode == FocusMode.FOCUS) {
-                    onRecordSession(activeMinutes)
-                }
-                if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                if (currentSoundEnabled) {
-                    SoundAlertHelper.play(context, R.raw.pomodoro_bell)
-                }
-                break
-            }
-            delay(200L)
-        }
-    }
-
     val mins = remainingSeconds / 60
     val secs = remainingSeconds % 60
     val timeString = "${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}"
-    val ringColor = if (mode == FocusMode.FOCUS) AccentCyan else AccentEmerald
+    val ringColor = if (mode == PomodoroFocusMode.FOCUS) AccentCyan else AccentEmerald
 
     Scaffold(
         topBar = {
@@ -192,10 +166,7 @@ fun PomodoroScreen(
                     }
                     IconButton(
                         onClick = {
-                            soundEnabled = !soundEnabled
-                            if (!soundEnabled && isBellPlaying) {
-                                SoundAlertHelper.stop()
-                            }
+                            ActiveTimerController.setPomodoroSoundEnabled(!soundEnabled)
                         },
                         modifier = Modifier.testTag("pomodoro_sound_toggle_button")
                     ) {
@@ -260,7 +231,11 @@ fun PomodoroScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = if (remainingSeconds == 0) "本轮已完成！" else "${mode.label}中",
+                            text = when {
+                                remainingSeconds == 0 -> "本轮已完成！"
+                                isRunning -> "${mode.label}中 · 后台通知同步"
+                                else -> "准备${mode.label}"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -278,16 +253,12 @@ fun PomodoroScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
                     ) {
-                        FocusMode.entries.forEach { item ->
-                            val minsLabel = if (item == FocusMode.FOCUS) "$customFocusMin" else "${item.defaultMinutes}"
+                        PomodoroFocusMode.entries.forEach { item ->
+                            val minsLabel = if (item == PomodoroFocusMode.FOCUS) "$customFocusMin" else "${item.defaultMinutes}"
                             FilterChip(
                                 selected = mode == item,
                                 onClick = {
-                                    SoundAlertHelper.stop()
-                                    isRunning = false
-                                    endElapsedMs = 0L
-                                    mode = item
-                                    remainingSeconds = (if (item == FocusMode.FOCUS) customFocusMin else item.defaultMinutes) * 60
+                                    ActiveTimerController.selectPomodoroMode(context, item)
                                 },
                                 label = { Text("${item.label} ${minsLabel}m") },
                                 modifier = Modifier.testTag("pomodoro_mode_${item.name.lowercase()}")
@@ -295,7 +266,7 @@ fun PomodoroScreen(
                         }
                     }
 
-                    if (mode == FocusMode.FOCUS && !isRunning) {
+                    if (mode == PomodoroFocusMode.FOCUS && !isRunning) {
                         Row(
                             modifier = Modifier.fillMaxWidth(0.9f),
                             verticalAlignment = Alignment.CenterVertically
@@ -305,9 +276,7 @@ fun PomodoroScreen(
                             Slider(
                                 value = customFocusMin.toFloat(),
                                 onValueChange = {
-                                    customFocusMin = it.toInt()
-                                    endElapsedMs = 0L
-                                    remainingSeconds = customFocusMin * 60
+                                    ActiveTimerController.setPomodoroCustomMinutes(it.toInt())
                                 },
                                 valueRange = 5f..60f,
                                 steps = 10,
@@ -357,10 +326,7 @@ fun PomodoroScreen(
                     ) {
                         FilledTonalButton(
                             onClick = {
-                                SoundAlertHelper.stop()
-                                isRunning = false
-                                endElapsedMs = 0L
-                                remainingSeconds = activeMinutes * 60
+                                ActiveTimerController.resetPomodoro(context)
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -374,20 +340,13 @@ fun PomodoroScreen(
                         }
                         Button(
                             onClick = {
-                                SoundAlertHelper.stop()
-                                if (isRunning) {
-                                    val nowMs = SystemClock.elapsedRealtime()
-                                    if (endElapsedMs > nowMs) {
-                                        remainingSeconds = (((endElapsedMs - nowMs) + 999L) / 1000L)
-                                            .toInt()
-                                            .coerceAtMost(totalSeconds)
-                                    }
-                                    endElapsedMs = 0L
-                                    isRunning = false
+                                if (!isRunning &&
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !ToolboxNotificationHelper.hasNotificationPermission(context)
+                                ) {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 } else {
-                                    if (remainingSeconds == 0) remainingSeconds = activeMinutes * 60
-                                    endElapsedMs = SystemClock.elapsedRealtime() + remainingSeconds * 1000L
-                                    isRunning = true
+                                    ActiveTimerController.togglePomodoroRunPause(context)
                                 }
                             },
                             modifier = Modifier

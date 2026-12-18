@@ -3,6 +3,9 @@ package com.example.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.BackgroundSyncSettings
+import com.example.data.CachedRssDigest
+import com.example.data.CachedWidgetWeather
 import com.example.data.PreferencesRepository
 import com.example.data.local.CalcHistoryEntity
 import com.example.data.local.CounterItemEntity
@@ -18,6 +21,7 @@ import com.example.model.ToolSpec
 import com.example.model.ToolboxCatalog
 import com.example.network.ExchangeRateSnapshot
 import com.example.network.NetworkMonitor
+import com.example.network.OnlineExtraParsers
 import com.example.network.OnlineExtraRepository
 import com.example.network.OnlinePayloadParsers
 import com.example.network.OnlinePhase2Parsers
@@ -25,7 +29,11 @@ import com.example.network.OnlinePhase2Repository
 import com.example.network.OnlineToolkitRepository
 import com.example.network.RssFeedSource
 import com.example.network.SavedWeatherCity
+import com.example.network.WeatherForecastBundle
 import com.example.ui.theme.ThemeMode
+import com.example.widget.ToolboxWidgetUpdater
+import com.example.worker.BackgroundSyncScheduler
+import com.example.worker.ToolboxSyncWorker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -62,11 +70,12 @@ data class LocalDataSummary(
 )
 
 class ToolboxViewModel(application: Application) : AndroidViewModel(application) {
-    private val prefsRepository = PreferencesRepository(application.applicationContext)
+    private val appCtx = application.applicationContext
+    private val prefsRepository = PreferencesRepository(appCtx)
     private val localRepo = LocalToolboxRepository(
-        ToolboxDatabase.getInstance(application.applicationContext)
+        ToolboxDatabase.getInstance(appCtx)
     )
-    private val networkMonitor = NetworkMonitor(application.applicationContext)
+    private val networkMonitor = NetworkMonitor(appCtx)
     val onlineRepo = OnlineToolkitRepository()
     val extraRepo = OnlineExtraRepository(onlineRepo)
     val phase2Repo = OnlinePhase2Repository(onlineRepo)
@@ -101,6 +110,30 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = emptyList()
+            )
+
+    val backgroundSyncSettings: StateFlow<BackgroundSyncSettings> =
+        prefsRepository.backgroundSyncSettings
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = BackgroundSyncSettings()
+            )
+
+    val cachedWidgetWeather: StateFlow<CachedWidgetWeather?> =
+        prefsRepository.cachedWidgetWeather
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = null
+            )
+
+    val cachedRssDigest: StateFlow<CachedRssDigest?> =
+        prefsRepository.cachedRssDigest
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = null
             )
 
     init {
@@ -215,6 +248,19 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { prefsRepository.setHapticEnabled(enabled) }
     }
 
+    // Background Sync Settings
+    fun updateBackgroundSyncSettings(transform: (BackgroundSyncSettings) -> BackgroundSyncSettings) {
+        viewModelScope.launch {
+            prefsRepository.updateBackgroundSyncSettings(transform)
+            val updated = prefsRepository.getBackgroundSyncSettingsSnapshot()
+            BackgroundSyncScheduler.applySettings(appCtx, updated)
+        }
+    }
+
+    fun triggerImmediateBackgroundSync() {
+        BackgroundSyncScheduler.triggerImmediateSync(appCtx, ToolboxSyncWorker.TARGET_MANUAL)
+    }
+
     // Calculator
     fun addCalcStep(expression: String, result: String) {
         viewModelScope.launch { localRepo.addCalcStep(expression, result) }
@@ -271,54 +317,88 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
     ) {
         viewModelScope.launch {
             localRepo.saveDayEvent(title, targetUtcMillis, categoryTag, isPinned, existingId)
+            ToolboxWidgetUpdater.updateDays(appCtx)
         }
     }
 
     fun toggleDayPin(event: DayEventEntity) {
-        viewModelScope.launch { localRepo.toggleDayPin(event) }
+        viewModelScope.launch {
+            localRepo.toggleDayPin(event)
+            ToolboxWidgetUpdater.updateDays(appCtx)
+        }
     }
 
     fun deleteDayEvent(id: Long) {
-        viewModelScope.launch { localRepo.deleteDayEvent(id) }
+        viewModelScope.launch {
+            localRepo.deleteDayEvent(id)
+            ToolboxWidgetUpdater.updateDays(appCtx)
+        }
     }
 
     // Counters
     fun addCounter(title: String, step: Int, target: Int) {
-        viewModelScope.launch { localRepo.addCounter(title, step, target) }
+        viewModelScope.launch {
+            localRepo.addCounter(title, step, target)
+            ToolboxWidgetUpdater.updateCounter(appCtx)
+        }
     }
 
     fun updateCounter(item: CounterItemEntity) {
-        viewModelScope.launch { localRepo.updateCounter(item) }
+        viewModelScope.launch {
+            localRepo.updateCounter(item)
+            ToolboxWidgetUpdater.updateCounter(appCtx)
+        }
     }
 
     fun deleteCounter(id: Long) {
-        viewModelScope.launch { localRepo.deleteCounter(id) }
+        viewModelScope.launch {
+            localRepo.deleteCounter(id)
+            ToolboxWidgetUpdater.updateCounter(appCtx)
+        }
     }
 
     // Pomodoro
     fun recordPomodoroSession(minutes: Int) {
-        viewModelScope.launch { localRepo.recordPomodoroSession(minutes) }
+        viewModelScope.launch {
+            localRepo.recordPomodoroSession(minutes)
+            ToolboxWidgetUpdater.updatePomodoro(appCtx)
+        }
     }
 
     fun clearPomodoroRecords() {
-        viewModelScope.launch { localRepo.clearPomodoroRecords() }
+        viewModelScope.launch {
+            localRepo.clearPomodoroRecords()
+            ToolboxWidgetUpdater.updatePomodoro(appCtx)
+        }
     }
 
     // Todos
     fun addTodo(title: String, categoryTag: String) {
-        viewModelScope.launch { localRepo.addTodo(title, categoryTag) }
+        viewModelScope.launch {
+            localRepo.addTodo(title, categoryTag)
+            ToolboxWidgetUpdater.updateTodo(appCtx)
+        }
     }
 
     fun toggleTodo(item: TodoItemEntity) {
-        viewModelScope.launch { localRepo.toggleTodo(item) }
+        viewModelScope.launch {
+            localRepo.toggleTodo(item)
+            ToolboxWidgetUpdater.updateTodo(appCtx)
+        }
     }
 
     fun deleteTodo(id: Long) {
-        viewModelScope.launch { localRepo.deleteTodo(id) }
+        viewModelScope.launch {
+            localRepo.deleteTodo(id)
+            ToolboxWidgetUpdater.updateTodo(appCtx)
+        }
     }
 
     fun clearCompletedTodos() {
-        viewModelScope.launch { localRepo.clearCompletedTodos() }
+        viewModelScope.launch {
+            localRepo.clearCompletedTodos()
+            ToolboxWidgetUpdater.updateTodo(appCtx)
+        }
     }
 
     fun recordGameScore(gameKey: String, score: Int, lowerIsBetter: Boolean = false) {
@@ -335,6 +415,25 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val encoded = OnlinePayloadParsers.encodeSnapshot(snapshot)
             prefsRepository.saveCachedRates(encoded, snapshot.fetchedAtMillis)
+            ToolboxWidgetUpdater.updateCurrency(appCtx)
+        }
+    }
+
+    fun saveWeatherForecastForWidget(bundle: WeatherForecastBundle) {
+        viewModelScope.launch {
+            prefsRepository.saveCachedWidgetWeather(
+                CachedWidgetWeather(
+                    cityName = bundle.city.name,
+                    country = bundle.city.country,
+                    currentTemp = bundle.currentTemp,
+                    tempUnit = bundle.tempUnit,
+                    weatherCode = bundle.weatherCode,
+                    weatherDesc = OnlineExtraParsers.weatherCodeToZh(bundle.weatherCode),
+                    euAqi = bundle.euAqi,
+                    updatedAtMillis = System.currentTimeMillis()
+                )
+            )
+            ToolboxWidgetUpdater.updateWeather(appCtx)
         }
     }
 
@@ -381,6 +480,7 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
             prefsRepository.clearRecents()
             prefsRepository.clearGameScores()
             prefsRepository.clearCachedRates()
+            ToolboxWidgetUpdater.updateAll(appCtx)
         }
     }
 }

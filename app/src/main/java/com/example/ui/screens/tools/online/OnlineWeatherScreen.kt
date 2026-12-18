@@ -66,6 +66,7 @@ fun OnlineWeatherScreen(
     extraRepo: OnlineExtraRepository,
     savedCities: List<SavedWeatherCity>,
     onToggleSaveCity: (SavedWeatherCity) -> Unit,
+    onCacheWidgetWeather: (WeatherForecastBundle) -> Unit = {},
     isOnline: Boolean,
     onRefreshConnectivity: () -> Unit,
     isFavorite: Boolean,
@@ -90,7 +91,10 @@ fun OnlineWeatherScreen(
             errorMsg = null
             selectedCity = city
             extraRepo.fetchWeather(city, fahrenheit).fold(
-                onSuccess = { forecast = it },
+                onSuccess = {
+                    forecast = it
+                    onCacheWidgetWeather(it)
+                },
                 onFailure = { errorMsg = it.message ?: "获取天气数据失败" }
             )
             isLoading = false
@@ -110,6 +114,7 @@ fun OnlineWeatherScreen(
                             onSuccess = {
                                 selectedCity = list.first()
                                 forecast = it
+                                onCacheWidgetWeather(it)
                             },
                             onFailure = { errorMsg = it.message }
                         )

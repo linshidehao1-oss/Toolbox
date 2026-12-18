@@ -10,7 +10,8 @@
 - **高自由度与免密钥开放接口**：联网工具全部对接无需 API Key 的免费公共接口，支持全币种/多语种/多国家可搜索弹窗选择器、自定义节点与参数筛选；仅在主动查询时发起请求，不含任何广告 SDK 或商业追踪。
 - **智能语音朗读与音频试听**：词典真人音频/系统 TTS 无缝降级，支持 `0.75× / 1.0× / 1.25×` 语速调节；覆盖双语互译、词典例句、维基百科、一言/历史今天、arXiv 摘要、RSS 文章、Hacker News 热榜及 iTunes 30 秒音乐试听。
 - **Material 3 与自适应布局**：遵循统一配色、排版与圆角规范，支持浅色 / 深色 / Material You 动态取色，适配竖屏、横屏与平板桌面级 NavigationRail。
-- **本地持久化存储**：基于 Room 与 DataStore 保存计算历史、提词器台本、待办任务、番茄专注统计、数日子、自定义转盘、比赛局分、小游戏最高纪录、常驻天气城市、RSS 订阅源与最近一次汇率缓存。
+- **本地持久化存储**：基于 Room 与 DataStore 保存计算历史、提词器台本、待办任务、番茄专注统计、数日子、自定义转盘、比赛局分、小游戏最高纪录、常驻天气城市、RSS 订阅源、小组件与后台同步配置。
+- **按需后台、桌面小组件与系统快捷入口**：提供计时 (`specialUse`) 与语音/试听 (`mediaPlayback`) 前台服务、默认关闭的 WorkManager 省电后台同步、6 款 Jetpack Glance 交互式桌面小组件、4 项桌面长按快捷方式以及 2 个系统控制中心快捷磁贴。
 - **安全链接与防呆校验**：网络诊断、HTTP 调试台、SSL 体检、RSS 阅读与短链追踪内置安全地址校验（仅放行 `http`/`https` 公网域名，自动拦截内网、回环及保留 IP）。
 
 ---
@@ -126,12 +127,13 @@
 ## 技术栈
 
 - **语言**：Kotlin (`2.4.x`)
-- **UI 框架**：Jetpack Compose + Material Design 3
+- **UI 框架**：Jetpack Compose + Material Design 3 + Jetpack Glance (`1.1.1`) 桌面小组件
 - **架构模式**：单 Activity + MVVM (`ViewModel` + `StateFlow`) + 本地/网络 Repository
+- **后台与系统集成**：`ForegroundService`（`specialUse` 计时与 `mediaPlayback` 语音/音频）、WorkManager (`2.10.0`) 低功耗周期调度、App Shortcuts 与 `TileService` 快捷磁贴
 - **导航**：Navigation Compose + `kotlinx.serialization` 类型安全路由
 - **本地存储**：Room (`KSP`) + Jetpack DataStore Preferences
 - **网络与安全**：OkHttp (`4.10.0`) + `ConnectivityManager.NetworkCallback` + 公网 IP/协议安全拦截器 + XXE 防护 XML 解析
-- **语音与图形**：Android `TextToSpeech` + `MediaPlayer`、`Compose Canvas` 自定义矢量/图表绘制、ZXing Core (`3.5.3`) 二维码/条码编解码
+- **语音与图形**：Android `TextToSpeech` + `MediaPlayer`（`MediaSessionCompat` 媒体通知控制）、`Compose Canvas` 自定义矢量/图表绘制、ZXing Core (`3.5.3`) 二维码/条码编解码
 - **系统适配**：`minSdk 24`（Android 7.0+） / `targetSdk 36`
 
 ---
@@ -157,14 +159,22 @@ app/src/main/java/com/example/
 │   ├── OnlineExtraRepository.kt # 7 项扩展在线公共接口客户端
 │   ├── OnlinePhase2Models.kt    # HTTP/SSL、历史汇率、食品、国家、RSS/arXiv、OSV、音乐、HN 与航天模型/解析器
 │   └── OnlinePhase2Repository.kt # 第二阶段扩展与诊断能力公共接口客户端
+├── service/
+│   ├── ActiveTimerController.kt  # 番茄专注与多路倒计时全局实时状态控制
+│   ├── TimerForegroundService.kt # 计时前台服务（pause/resume/stop 通知操作）
+│   ├── BackgroundMediaController.kt / MediaPlaybackService.kt # 后台语音与试听媒体服务
+│   ├── ToolboxNotificationHelper.kt # 通知渠道与计时/地震/RSS 通知管理
+│   └── FillLightTileService.kt / PomodoroTileService.kt # 系统控制中心快捷磁贴
 ├── ui/
 │   ├── components/              # 通用顶部栏、工具行项、游戏街机卡片与徽章绘制
 │   ├── screens/
 │   │   ├── hub/                 # 单机主页、联网中心、分类详情、常用收藏、我的/设置
 │   │   └── tools/               # efficiency / life / quick / games / online 功能实现
 │   └── theme/                   # Material 3 色彩、排版与主题配置
-├── util/                        # 语音/试听播放器(OnlineSpeechPlayer)、导出分享、传感器、音频与计算工具类
-└── viewmodel/                   # 全局状态管理 ViewModel
+├── util/                        # 深度链接(ToolboxLinks)、语音/试听播放器、导出分享与传感器工具类
+├── viewmodel/                   # 全局状态管理 ViewModel
+├── widget/                      # 6 款 Jetpack Glance 桌面小组件与更新调度器
+└── worker/                      # WorkManager 后台低功耗定时同步与预警任务
 ```
 
 ---
@@ -196,6 +206,7 @@ git push origin v0.0.1.rc.01
 
 ## 权限说明
 
-- **网络权限 (`INTERNET`, `ACCESS_NETWORK_STATE`)**：仅用于「联网」标签页内用户主动触发的公共接口查询与状态感知；「单机」标签页内 46 项效率工具与小游戏全程零网络依赖。
+- **网络权限 (`INTERNET`, `ACCESS_NETWORK_STATE`)**：仅用于「联网」标签页内用户主动触发的公共接口查询，或您在「我的与设置」手动开启的后台定时同步；「单机」标签页内 46 项效率工具与小游戏全程零网络依赖。
 - **录音权限 (`RECORD_AUDIO`)**：仅在使用「分贝仪」工具时动态申请，用于实时采集环境音量，不录音也不保存文件。
+- **通知与前台服务 (`POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`)**：仅在您主动运行番茄专注/倒计时、后台语音/试听或手动启用后台预警通知时按需使用，任务结束后自动停止服务释放资源。
 - **媒体选择**：使用 Android 系统原生的 `PickVisualMedia` / `PickMultipleVisualMedia` 选择相册图片，无需申请读写外部存储权限。

@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -39,11 +40,15 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -136,14 +141,20 @@ import com.example.ui.screens.tools.quick.ReactionTimerScreen
 import com.example.ui.screens.tools.quick.RmbUppercaseScreen
 import com.example.ui.screens.tools.quick.ScreenTesterScreen
 import com.example.ui.screens.tools.quick.TimeCalculatorScreen
+import com.example.service.ActiveTimerController
 import com.example.ui.theme.ToolboxTheme
+import com.example.util.LaunchToolRequest
+import com.example.util.ToolboxLinks
 import com.example.viewmodel.ToolboxViewModel
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var pendingLaunchRequest by mutableStateOf<LaunchToolRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingLaunchRequest = ToolboxLinks.parseLaunchIntent(intent)
         setContent {
             val viewModel: ToolboxViewModel = viewModel()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -152,9 +163,19 @@ class MainActivity : ComponentActivity() {
                 themeMode = uiState.themeMode,
                 dynamicColor = uiState.dynamicColor
             ) {
-                ToolboxApp(viewModel = viewModel)
+                ToolboxApp(
+                    viewModel = viewModel,
+                    pendingLaunchRequest = pendingLaunchRequest,
+                    onConsumeLaunchRequest = { pendingLaunchRequest = null }
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingLaunchRequest = ToolboxLinks.parseLaunchIntent(intent)
     }
 }
 
@@ -167,7 +188,12 @@ private data class TopLevelTab(
 )
 
 @Composable
-fun ToolboxApp(viewModel: ToolboxViewModel) {
+fun ToolboxApp(
+    viewModel: ToolboxViewModel,
+    pendingLaunchRequest: LaunchToolRequest? = null,
+    onConsumeLaunchRequest: () -> Unit = {}
+) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val localSummary by viewModel.localSummary.collectAsStateWithLifecycle()
     val calcHistory by viewModel.calcHistory.collectAsStateWithLifecycle()
@@ -182,12 +208,28 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
     val cachedExchangeRates by viewModel.cachedExchangeRates.collectAsStateWithLifecycle()
     val rssFeeds by viewModel.rssFeeds.collectAsStateWithLifecycle()
     val savedWeatherCities by viewModel.savedWeatherCities.collectAsStateWithLifecycle()
+    val backgroundSyncSettings by viewModel.backgroundSyncSettings.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = navBackStackEntry?.destination
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(pendingLaunchRequest) {
+        val req = pendingLaunchRequest ?: return@LaunchedEffect
+        viewModel.onToolOpened(req.toolKey)
+        if (req.autoAction == ToolboxLinks.AUTO_ACTION_START_POMODORO) {
+            ActiveTimerController.startPomodoroFocusPreset(context, 25)
+        }
+        navController.navigate(ToolRoute(req.toolKey)) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                inclusive = false
+            }
+            launchSingleTop = true
+        }
+        onConsumeLaunchRequest()
+    }
 
     val tabs = remember {
         listOf(
@@ -416,9 +458,18 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                         ProfileScreen(
                             uiState = uiState,
                             localSummary = localSummary,
+                            backgroundSyncSettings = backgroundSyncSettings,
                             onThemeModeChange = viewModel::setThemeMode,
                             onDynamicColorChange = viewModel::setDynamicColor,
                             onHapticChange = viewModel::setHapticEnabled,
+                            onUpdateSyncSettings = viewModel::updateBackgroundSyncSettings,
+                            onTriggerImmediateSync = viewModel::triggerImmediateBackgroundSync,
+                            onShowMessage = { msg ->
+                                scope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar(msg)
+                                }
+                            },
                             onResetLocalData = {
                                 viewModel.resetAllLocalData()
                                 scope.launch { snackbarHostState.showSnackbar("已重置本地工具数据") }
@@ -847,6 +898,7 @@ fun ToolboxApp(viewModel: ToolboxViewModel) {
                                 extraRepo = viewModel.extraRepo,
                                 savedCities = savedWeatherCities,
                                 onToggleSaveCity = viewModel::toggleSavedWeatherCity,
+                                onCacheWidgetWeather = viewModel::saveWeatherForecastForWidget,
                                 isOnline = isOnline,
                                 onRefreshConnectivity = viewModel::refreshConnectivity,
                                 isFavorite = isFav,
