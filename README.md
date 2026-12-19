@@ -11,11 +11,23 @@
 
 ## 界面预览
 
-> 欢迎在 `docs/screenshots/` 目录补充实际运行截图以替换以下占位位。
+### 核心主界面
 
-| 单机首页 | 联网工具 | 常用与排序 | 科技热榜 |
+| 单机首页 | 联网首页 | 常用 | 设置 |
 | :---: | :---: | :---: | :---: |
-| ![单机首页占位](docs/screenshots/home.png) | ![联网工具占位](docs/screenshots/online.png) | ![常用与排序占位](docs/screenshots/favorites.png) | ![科技热榜占位](docs/screenshots/hackernews.png) |
+| <img src="docs/screenshots/home.jpg" alt="单机首页" width="200" /> | <img src="docs/screenshots/online.jpg" alt="联网首页" width="200" /> | <img src="docs/screenshots/favorites.jpg" alt="常用" width="200" /> | <img src="docs/screenshots/settings.jpg" alt="设置" width="200" /> |
+
+### 单机模块分类
+
+| 效率（12 项） | 生活（14 项） | 小工具（10 项） | 小游戏（10 款） |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/efficiency.jpg" alt="效率" width="200" /> | <img src="docs/screenshots/life.jpg" alt="生活" width="200" /> | <img src="docs/screenshots/quick_tools.jpg" alt="小工具" width="200" /> | <img src="docs/screenshots/games.jpg" alt="小游戏" width="200" /> |
+
+### 联网模块分类
+
+| 网络与极客（5 项） | 天气与生活（5 项） | 阅读与百科（5 项） | 开源与探索（5 项） |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/online_net.jpg" alt="网络与极客" width="200" /> | <img src="docs/screenshots/online_life.jpg" alt="天气与生活" width="200" /> | <img src="docs/screenshots/online_knowledge.jpg" alt="阅读与百科" width="200" /> | <img src="docs/screenshots/online_explore.jpg" alt="开源与探索" width="200" /> |
 
 ---
 
