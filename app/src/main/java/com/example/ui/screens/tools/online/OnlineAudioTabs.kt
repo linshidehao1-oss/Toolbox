@@ -1,8 +1,10 @@
 package com.example.ui.screens.tools.online
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,7 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -57,11 +62,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.network.OnlineAudioParsers
 import com.example.network.OnlineAudioRepository
 import com.example.network.PodcastEpisodeItem
@@ -175,9 +183,77 @@ internal fun RadioBrowserTab(
         item {
             OnlineStatusStrip(
                 isOnline = isOnline,
-                statusSubtitle = "接入开源 Radio Browser 全球电台库（免 Key），支持后台熄屏持续收听",
+                statusSubtitle = "全球免费电台直播（免 Key）· 点选下方氛围场景即刻开听，熄屏不断流",
                 onRefresh = onRefreshConnectivity
             )
+        }
+
+        // Curated Radio Mood Carousel
+        item {
+            val moodPresets = remember {
+                listOf(
+                    RadioMoodCard("lofi", "深夜 Lo-Fi", "放松 / 学习", Color(0xFF4338CA), Color(0xFF7C3AED)),
+                    RadioMoodCard("classical", "古典专注", "钢琴 / 交响", Color(0xFF0F766E), Color(0xFF14B8A6)),
+                    RadioMoodCard("jazz", "咖啡爵士", "微醺 / 轻摇", Color(0xFF9A3412), Color(0xFFEA580C)),
+                    RadioMoodCard("ambient", "自然白噪", "助眠 / 冥想", Color(0xFF1E3A8A), Color(0xFF3B82F6)),
+                    RadioMoodCard("news", "国际新闻", "实时资讯", Color(0xFF334155), Color(0xFF64748B)),
+                    RadioMoodCard("pop", "流行热播", "全球金曲", Color(0xFF9D174D), Color(0xFFEC4899))
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "精选氛围电台",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(moodPresets) { mood ->
+                        val active = selectedTag == mood.tag
+                        Box(
+                            modifier = Modifier
+                                .width(136.dp)
+                                .height(74.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Brush.linearGradient(listOf(mood.startColor, mood.endColor)))
+                                .clickable {
+                                    selectedTag = mood.tag
+                                    selectedCountry = ""
+                                    query = ""
+                                    if (isOnline) loadStations("", "", mood.tag)
+                                    else onShowMessage("请先开启网络连接")
+                                }
+                                .padding(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.align(Alignment.BottomStart),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = mood.title,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = mood.subtitle,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                    color = Color.White.copy(alpha = 0.82f),
+                                    maxLines = 1
+                                )
+                            }
+                            if (active) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if (favoriteStations.isNotEmpty()) {
@@ -896,6 +972,14 @@ internal fun PodcastPlayerTab(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(76.dp)) }
+        item { Spacer(modifier = Modifier.height(84.dp)) }
     }
 }
+
+private data class RadioMoodCard(
+    val tag: String,
+    val title: String,
+    val subtitle: String,
+    val startColor: Color,
+    val endColor: Color
+)

@@ -115,6 +115,9 @@ class MediaPlaybackService : Service() {
         if (state.canSeek) {
             metaBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, state.durationMs)
         }
+        state.artworkBitmap?.let { art ->
+            metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
+        }
         session.setMetadata(metaBuilder.build())
 
         var actions = PlaybackState.ACTION_STOP or PlaybackState.ACTION_PLAY_PAUSE or
@@ -232,6 +235,9 @@ class MediaPlaybackService : Service() {
 
         return builder
             .setSmallIcon(R.drawable.ic_notif_media)
+            .apply {
+                state.artworkBitmap?.let { setLargeIcon(it) }
+            }
             .setContentTitle(state.title)
             .setContentText(displaySubtitle)
             .setOngoing(state.isPlaying || state.isBuffering)

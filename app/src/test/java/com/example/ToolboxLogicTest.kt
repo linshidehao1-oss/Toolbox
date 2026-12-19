@@ -719,5 +719,51 @@ class ToolboxLogicTest {
         )
         assertEquals("pomodoro" to "start_pomodoro", deepParsed)
     }
-}
 
+    @Test
+    fun audioPlayerUpgrades_lrcParserFormatLabelsAndEqPresets() {
+        val rawLrc = """
+            [ti:Test Song]
+            [ar:LightToolbox]
+            [00:10.50]First line
+            [00:25.00][01:05.20]Chorus line
+            [00:40.123]Middle line
+        """.trimIndent()
+        val parsed = com.example.audio.AudioParsers.parseLrcLyrics(rawLrc)
+        assertEquals(4, parsed.size)
+        assertEquals(10_500L, parsed[0].timeMs)
+        assertEquals("First line", parsed[0].text)
+        assertEquals(25_000L, parsed[1].timeMs)
+        assertEquals("Chorus line", parsed[1].text)
+        assertEquals(40_123L, parsed[2].timeMs)
+        assertEquals(65_200L, parsed[3].timeMs)
+
+        assertEquals(-1, com.example.audio.AudioParsers.findActiveLyricIndex(parsed, 5_000L))
+        assertEquals(0, com.example.audio.AudioParsers.findActiveLyricIndex(parsed, 15_000L))
+        assertEquals(1, com.example.audio.AudioParsers.findActiveLyricIndex(parsed, 25_000L))
+        assertEquals(3, com.example.audio.AudioParsers.findActiveLyricIndex(parsed, 90_000L))
+
+        val flacLabel = com.example.audio.AudioParsers.formatAudioFormatLabel(
+            mimeType = "audio/flac",
+            bitrateBps = 960_000,
+            sampleRateHz = 44_100,
+            channelCount = 2,
+            isLive = false
+        )
+        assertEquals("FLAC · 960k · 44.1kHz", flacLabel)
+
+        val liveAac = com.example.audio.AudioParsers.formatAudioFormatLabel(
+            mimeType = "audio/mp4a-latm",
+            bitrateBps = 128_000,
+            sampleRateHz = 48_000,
+            channelCount = 2,
+            isLive = true
+        )
+        assertEquals("AAC · 128k · 48kHz · LIVE", liveAac)
+
+        assertEquals(com.example.audio.EqPreset.BASS_BOOST, com.example.audio.EqPreset.fromKey("bass"))
+        assertEquals(com.example.audio.EqPreset.LATE_NIGHT, com.example.audio.EqPreset.fromKey("night"))
+        assertEquals(com.example.audio.EqPreset.FLAT, com.example.audio.EqPreset.fromKey("unknown_key"))
+        assertEquals(6, com.example.audio.EqPreset.selectablePresets.size)
+    }
+}

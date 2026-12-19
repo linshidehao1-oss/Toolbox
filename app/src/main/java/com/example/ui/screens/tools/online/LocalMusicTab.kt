@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -11,8 +12,11 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -27,20 +31,31 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,12 +76,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.audio.AudioLibraryPrefs
+import com.example.audio.LocalArtworkCache
+import com.example.audio.SavedImportedTrack
 import com.example.network.OnlineAudioParsers
 import com.example.service.AudioQueueItem
 import com.example.service.BackgroundMediaController
@@ -82,8 +104,15 @@ data class LocalAudioTrack(
     val album: String,
     val folderName: String,
     val uriString: String,
-    val durationMs: Long
+    val durationMs: Long,
+    val isManualImport: Boolean = false
 )
+
+private enum class LocalTrackSort(val label: String) {
+    TITLE("按歌名"),
+    ARTIST("按歌手"),
+    DURATION("按时长")
+}
 
 private fun requiredAudioPermission(): String =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -170,6 +199,16 @@ private fun resolveDisplayName(context: Context, uri: Uri): String {
     }.getOrNull()?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "已选音频文件"
 }
 
+private fun LocalAudioTrack.toQueueItem(): AudioQueueItem = AudioQueueItem(
+    id = id,
+    title = title,
+    subtitle = "$artist · $album",
+    streamUrl = uriString,
+    sourceLabel = "本地音乐",
+    isLive = false,
+    durationHintMs = durationMs
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LocalMusicTab(
@@ -186,10 +225,44 @@ internal fun LocalMusicTab(
         )
     }
     var tracks by remember { mutableStateOf<List<LocalAudioTrack>>(emptyList()) }
-    var pickedTracks by remember { mutableStateOf<List<LocalAudioTrack>>(emptyList()) }
+    var pickedTracks by remember {
+        mutableStateOf(
+            AudioLibraryPrefs.loadImportedTracks(context).map { saved ->
+                LocalAudioTrack(
+                    id = saved.id,
+                    title = saved.title,
+                    artist = saved.artist,
+                    album = saved.album,
+                    folderName = saved.folderName,
+                    uriString = saved.uriString,
+                    durationMs = saved.durationMs,
+                    isManualImport = true
+                )
+            }
+        )
+    }
     var isScanning by remember { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var selectedFolder by rememberSaveable { mutableStateOf("全部") }
+    var selectedFilter by rememberSaveable { mutableStateOf("全部") }
+    var sortMode by rememberSaveable { mutableStateOf(LocalTrackSort.TITLE) }
+
+    fun persistPicked(list: List<LocalAudioTrack>) {
+        pickedTracks = list
+        AudioLibraryPrefs.saveImportedTracks(
+            context,
+            list.map {
+                SavedImportedTrack(
+                    id = it.id,
+                    title = it.title,
+                    artist = it.artist,
+                    album = it.album,
+                    folderName = it.folderName,
+                    uriString = it.uriString,
+                    durationMs = it.durationMs
+                )
+            }
+        )
+    }
 
     fun scanNow() {
         scope.launch {
@@ -197,7 +270,7 @@ internal fun LocalMusicTab(
             tracks = scanDeviceAudio(context)
             isScanning = false
             if (tracks.isEmpty()) {
-                onShowMessage("未扫描到本地音乐文件，可点击「选择文件」手动导入播放")
+                onShowMessage("未扫描到本地音乐文件，可点击「导入音频」手动添加")
             }
         }
     }
@@ -209,7 +282,7 @@ internal fun LocalMusicTab(
         if (granted) {
             scanNow()
         } else {
-            onShowMessage("未授予音频权限，仍可通过「选择文件」免权限播放本地音乐")
+            onShowMessage("未授予音频权限，仍可通过「导入音频」免权限永久播放")
         }
     }
 
@@ -227,26 +300,17 @@ internal fun LocalMusicTab(
                 LocalAudioTrack(
                     id = "picked_${uri.toString().hashCode()}_$idx",
                     title = resolveDisplayName(context, uri),
-                    artist = "手动选择音频",
-                    album = "本地文件",
+                    artist = "本地导入音频",
+                    album = "手动导入",
                     folderName = "手动导入",
                     uriString = uri.toString(),
-                    durationMs = 0L
+                    durationMs = 0L,
+                    isManualImport = true
                 )
             }
-            pickedTracks = (imported + pickedTracks).distinctBy { it.uriString }
-            val queue = imported.map { tr ->
-                AudioQueueItem(
-                    id = tr.id,
-                    title = tr.title,
-                    subtitle = tr.artist,
-                    streamUrl = tr.uriString,
-                    sourceLabel = "本地音乐",
-                    isLive = false,
-                    durationHintMs = tr.durationMs
-                )
-            }
-            BackgroundMediaController.playQueue(context, queue, 0, onShowMessage)
+            persistPicked((imported + pickedTracks).distinctBy { it.uriString })
+            BackgroundMediaController.playQueue(context, imported.map { it.toQueueItem() }, 0, onShowMessage)
+            onShowMessage("已导入 ${imported.size} 首并保存至本地列表")
         }
     }
 
@@ -259,37 +323,49 @@ internal fun LocalMusicTab(
     val allTracks by remember(tracks, pickedTracks) {
         derivedStateOf { (pickedTracks + tracks).distinctBy { it.uriString } }
     }
-    val folders by remember(allTracks) {
-        derivedStateOf { listOf("全部") + allTracks.map { it.folderName }.distinct().take(12) }
+    val likedCount by remember(allTracks, mediaState.likedIds) {
+        derivedStateOf { allTracks.count { it.id in mediaState.likedIds } }
     }
-    val filteredTracks by remember(allTracks, searchQuery, selectedFolder) {
+    val folders by remember(allTracks) {
+        derivedStateOf { allTracks.map { it.folderName }.distinct().take(10) }
+    }
+    val filteredTracks by remember(allTracks, searchQuery, selectedFilter, sortMode, mediaState.likedIds, mediaState.recentIds) {
         derivedStateOf {
             val q = searchQuery.trim().lowercase()
-            allTracks.filter { tr ->
-                val folderOk = selectedFolder == "全部" || tr.folderName == selectedFolder
-                val queryOk = q.isEmpty() ||
-                    tr.title.lowercase().contains(q) ||
+            val base = when (selectedFilter) {
+                "我喜欢" -> allTracks.filter { it.id in mediaState.likedIds }
+                "最近播放" -> {
+                    val map = allTracks.associateBy { it.id }
+                    mediaState.recentIds.mapNotNull { map[it] }
+                }
+                "全部" -> allTracks
+                else -> allTracks.filter { it.folderName == selectedFilter }
+            }
+            val searched = if (q.isEmpty()) base else base.filter { tr ->
+                tr.title.lowercase().contains(q) ||
                     tr.artist.lowercase().contains(q) ||
                     tr.album.lowercase().contains(q)
-                folderOk && queryOk
+            }
+            when {
+                selectedFilter == "最近播放" -> searched
+                sortMode == LocalTrackSort.TITLE -> searched.sortedBy { it.title.lowercase() }
+                sortMode == LocalTrackSort.ARTIST -> searched.sortedBy { it.artist.lowercase() }
+                else -> searched.sortedByDescending { it.durationMs }
             }
         }
     }
 
-    fun playList(list: List<LocalAudioTrack>, startIndex: Int) {
+    fun playList(list: List<LocalAudioTrack>, startIndex: Int, shuffleFirst: Boolean = false) {
         if (list.isEmpty()) return
-        val queue = list.map { tr ->
-            AudioQueueItem(
-                id = tr.id,
-                title = tr.title,
-                subtitle = "${tr.artist} · ${tr.album}",
-                streamUrl = tr.uriString,
-                sourceLabel = "本地音乐",
-                isLive = false,
-                durationHintMs = tr.durationMs
-            )
+        val queue = list.map { it.toQueueItem() }
+        if (shuffleFirst) {
+            if (!BackgroundMediaController.state.value.isShuffle) {
+                BackgroundMediaController.toggleShuffle()
+            }
+            BackgroundMediaController.playQueue(context, queue, list.indices.random(), onShowMessage)
+        } else {
+            BackgroundMediaController.playQueue(context, queue, startIndex, onShowMessage)
         }
-        BackgroundMediaController.playQueue(context, queue, startIndex, onShowMessage)
     }
 
     LazyColumn(
@@ -299,16 +375,27 @@ internal fun LocalMusicTab(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Hero Summary Card
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.8f))
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                    MaterialTheme.colorScheme.surface
+                                )
+                            )
+                        )
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -316,19 +403,28 @@ internal fun LocalMusicTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.LibraryMusic,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LibraryMusic,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "本地无损音乐库 (${allTracks.size})",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                    text = "我的本地音乐库",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold)
                                 )
                                 Text(
-                                    text = "支持 MP3 / FLAC / M4A / WAV / OGG，零网络秒开",
+                                    text = "${allTracks.size} 首曲目 · ${likedCount} 首喜欢 · 支持无损 FLAC",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -345,7 +441,24 @@ internal fun LocalMusicTab(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (!hasPermission) {
+                        if (filteredTracks.isNotEmpty()) {
+                            Button(
+                                onClick = { playList(filteredTracks, 0) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("local_music_play_all")
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("播放全部", maxLines = 1)
+                            }
+                            FilledTonalButton(
+                                onClick = { playList(filteredTracks, 0, shuffleFirst = true) },
+                                modifier = Modifier.testTag("local_music_shuffle_all")
+                            ) {
+                                Icon(Icons.Rounded.Shuffle, contentDescription = "随机播放", modifier = Modifier.size(18.dp))
+                            }
+                        } else if (!hasPermission) {
                             Button(
                                 onClick = { permLauncher.launch(perm) },
                                 modifier = Modifier
@@ -356,52 +469,97 @@ internal fun LocalMusicTab(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("扫描曲库")
                             }
-                        } else if (filteredTracks.isNotEmpty()) {
-                            Button(
-                                onClick = { playList(filteredTracks, 0) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("local_music_play_all")
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("全部播放")
-                            }
                         }
                         FilledTonalButton(
                             onClick = { docPicker.launch(arrayOf("audio/*")) },
                             modifier = Modifier
-                                .weight(1f)
+                                .then(if (filteredTracks.isEmpty()) Modifier.weight(1f) else Modifier)
                                 .testTag("local_music_pick_files")
                         ) {
                             Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("选择文件")
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("导入", maxLines = 1)
                         }
                     }
 
                     if (allTracks.isNotEmpty()) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            label = { Text("搜索歌名、歌手或专辑") },
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("local_music_search_input")
-                        )
-                        if (folders.size > 2) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                folders.forEach { folder ->
-                                    FilterChip(
-                                        selected = selectedFolder == folder,
-                                        onClick = { selectedFolder = folder },
-                                        label = { Text(folder) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("搜索歌名、歌手或专辑") },
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("local_music_search_input")
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        val next = when (sortMode) {
+                                            LocalTrackSort.TITLE -> LocalTrackSort.ARTIST
+                                            LocalTrackSort.ARTIST -> LocalTrackSort.DURATION
+                                            LocalTrackSort.DURATION -> LocalTrackSort.TITLE
+                                        }
+                                        sortMode = next
+                                        onShowMessage("已切换为${next.label}排序")
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 14.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Sort,
+                                        contentDescription = "切换排序",
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = sortMode.label.removePrefix("按"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Quick Collection & Folder Filter Carousel
+        if (allTracks.isNotEmpty()) {
+            item {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val quickFilters = listOf("全部", "我喜欢", "最近播放") + folders.filterNot { it in setOf("全部", "我喜欢", "最近播放") }
+                    items(quickFilters) { filter ->
+                        FilterChip(
+                            selected = selectedFilter == filter,
+                            onClick = { selectedFilter = filter },
+                            leadingIcon = when (filter) {
+                                "我喜欢" -> {
+                                    { Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(15.dp)) }
+                                }
+                                "最近播放" -> {
+                                    { Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(15.dp)) }
+                                }
+                                else -> null
+                            },
+                            label = { Text(filter) }
+                        )
                     }
                 }
             }
@@ -442,13 +600,18 @@ internal fun LocalMusicTab(
                             modifier = Modifier.size(36.dp)
                         )
                         Text(
-                            text = if (!hasPermission) "授权扫描本地音乐，或直接选择音频文件播放" else "未找到匹配的本地音频",
+                            text = when {
+                                selectedFilter == "我喜欢" -> "还没有收藏的本地歌曲，点右侧红心即可加入"
+                                selectedFilter == "最近播放" -> "暂无最近播放记录"
+                                !hasPermission -> "授权扫描本地音乐，或直接导入音频文件（自动记住列表）"
+                                else -> "未找到匹配的本地音频"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (!hasPermission) {
+                        if (!hasPermission && selectedFilter == "全部") {
                             OutlinedButton(onClick = { docPicker.launch(arrayOf("audio/*")) }) {
-                                Text("免权限选择音频文件")
+                                Text("免权限导入音频文件")
                             }
                         }
                     }
@@ -459,63 +622,211 @@ internal fun LocalMusicTab(
         itemsIndexed(filteredTracks, key = { _, it -> it.id }) { idx, tr ->
             val isCurrent = mediaState.activeUtteranceId == tr.id
             val isPlayingThis = isCurrent && (mediaState.isPlaying || mediaState.isBuffering)
+            val isLiked = tr.id in mediaState.likedIds
             val durText = OnlineAudioParsers.formatDurationMs(tr.durationMs)
-            Surface(
+            var menuOpen by remember { mutableStateOf(false) }
+
+            LocalTrackRowCard(
+                track = tr,
+                isCurrent = isCurrent,
+                isPlaying = isPlayingThis,
+                isLiked = isLiked,
+                durationText = durText,
+                onClick = { playList(filteredTracks, idx) },
+                onToggleLike = {
+                    val nowLiked = BackgroundMediaController.toggleLikeTrack(context, tr.id)
+                    onShowMessage(if (nowLiked) "已加入我喜欢" else "已取消喜欢")
+                },
+                menuOpen = menuOpen,
+                onMenuOpenChange = { menuOpen = it },
+                onPlayNext = {
+                    BackgroundMediaController.playNextInQueue(tr.toQueueItem())
+                    onShowMessage("已设为下一首播放：${tr.title}")
+                },
+                onRemoveImported = if (tr.isManualImport) {
+                    {
+                        persistPicked(pickedTracks.filterNot { it.id == tr.id })
+                        onShowMessage("已从导入列表移除")
+                    }
+                } else null
+            )
+        }
+
+        item { Spacer(modifier = Modifier.height(84.dp)) }
+    }
+}
+
+@Composable
+private fun LocalTrackRowCard(
+    track: LocalAudioTrack,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    isLiked: Boolean,
+    durationText: String,
+    onClick: () -> Unit,
+    onToggleLike: () -> Unit,
+    menuOpen: Boolean,
+    onMenuOpenChange: (Boolean) -> Unit,
+    onPlayNext: () -> Unit,
+    onRemoveImported: (() -> Unit)?
+) {
+    val context = LocalContext.current
+    var artBitmap by remember(track.uriString) {
+        mutableStateOf<Bitmap?>(LocalArtworkCache.getCachedBitmap(track.uriString))
+    }
+    val (seedP, seedA) = remember(track.id) { LocalArtworkCache.paletteForSeed(track.id + track.title) }
+
+    LaunchedEffect(track.uriString) {
+        if (artBitmap == null) {
+            val visual = LocalArtworkCache.loadVisual(context, track.uriString, track.id + track.title)
+            artBitmap = visual.bitmap
+        }
+    }
+
+    val imageBitmap = remember(artBitmap) { artBitmap?.asImageBitmap() }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(16.dp),
+        color = if (isCurrent) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        border = BorderStroke(
+            width = if (isCurrent) 1.2.dp else 0.6.dp,
+            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Album Art Thumbnail
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable { playList(filteredTracks, idx) },
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(
-                    width = if (isCurrent) 1.2.dp else 0.6.dp,
-                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
-                )
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Brush.linearGradient(listOf(Color(seedP), Color(seedA)))),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                if (imageBitmap != null) {
+                    Image(
+                        bitmap = imageBitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
                     Icon(
                         imageVector = Icons.Rounded.MusicNote,
                         contentDescription = null,
-                        tint = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        tint = Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(22.dp)
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = tr.title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val meta = listOfNotNull(
-                            tr.artist,
-                            tr.folderName.takeIf { it.isNotBlank() },
-                            durText.takeIf { tr.durationMs > 0L }
-                        ).joinToString(" · ")
-                        Text(
-                            text = meta,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                }
+                if (isCurrent) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.42f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.Pause,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    FilledTonalIconButton(onClick = { playList(filteredTracks, idx) }) {
-                        Icon(
-                            imageVector = if (isPlayingThis) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlayingThis) "暂停歌曲" else "播放歌曲",
-                            tint = MaterialTheme.colorScheme.primary
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.SemiBold
+                    ),
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                val meta = listOfNotNull(
+                    track.artist,
+                    track.folderName.takeIf { it.isNotBlank() && it != track.artist },
+                    durationText.takeIf { track.durationMs > 0L }
+                ).joinToString(" · ")
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            IconButton(onClick = onToggleLike) {
+                Icon(
+                    imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (isLiked) "取消喜欢" else "喜欢歌曲",
+                    tint = if (isLiked) Color(0xFFE94D77) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Box {
+                IconButton(onClick = { onMenuOpenChange(true) }) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "更多操作",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { onMenuOpenChange(false) }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("下一首播放") },
+                        leadingIcon = { Icon(Icons.Rounded.PlaylistPlay, contentDescription = null) },
+                        onClick = {
+                            onMenuOpenChange(false)
+                            onPlayNext()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (isLiked) "取消喜欢" else "加入我喜欢") },
+                        leadingIcon = {
+                            Icon(
+                                if (isLiked) Icons.Rounded.FavoriteBorder else Icons.Rounded.Favorite,
+                                contentDescription = null
+                            )
+                        },
+                        onClick = {
+                            onMenuOpenChange(false)
+                            onToggleLike()
+                        }
+                    )
+                    if (onRemoveImported != null) {
+                        DropdownMenuItem(
+                            text = { Text("移出导入列表") },
+                            onClick = {
+                                onMenuOpenChange(false)
+                                onRemoveImported()
+                            }
                         )
                     }
                 }
             }
         }
-
-        item { Spacer(modifier = Modifier.height(76.dp)) }
     }
 }

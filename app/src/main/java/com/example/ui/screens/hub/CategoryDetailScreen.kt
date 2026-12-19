@@ -85,7 +85,7 @@ fun CategoryDetailScreen(
                 title = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = category.title,
+                            text = category.title.substringBefore(" ·"),
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -138,7 +138,15 @@ fun CategoryDetailScreen(
                     .fillMaxSize()
                     .widthIn(max = 840.dp)
             ) {
-                val columns = if (maxWidth >= 700.dp) 3 else 2
+                val hasLongTitles = remember(allInCategory) {
+                    allInCategory.any { it.title.length >= 6 }
+                }
+                val columns = when {
+                    maxWidth >= 840.dp -> 3
+                    maxWidth >= 600.dp -> 2
+                    hasLongTitles && category != ToolCategory.GAMES -> 1
+                    else -> 2
+                }
                 val rows = filtered.chunked(columns)
 
                 LazyColumn(

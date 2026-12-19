@@ -1,6 +1,8 @@
 package com.example.ui.screens.tools.online
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,10 +40,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -82,9 +85,14 @@ fun OnlineMusicSearchScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val mediaState by BackgroundMediaController.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        BackgroundMediaController.ensureLibraryPrefsLoaded(context)
+    }
 
     var activeTab by rememberSaveable { mutableIntStateOf(0) }
 
@@ -95,10 +103,19 @@ fun OnlineMusicSearchScreen(
         }
     }
 
+    val tabs = remember {
+        listOf(
+            Triple(0, "本地", Icons.Rounded.LibraryMusic) to "audio_tab_local",
+            Triple(1, "电台", Icons.Rounded.Radio) to "audio_tab_radio",
+            Triple(2, "播客", Icons.Rounded.Podcasts) to "audio_tab_podcast",
+            Triple(3, "试听", Icons.Rounded.MusicNote) to "audio_tab_itunes"
+        )
+    }
+
     Scaffold(
         topBar = {
             ToolTopAppBar(
-                title = "轻巧音频播放器",
+                title = "音频播放器 · 电台",
                 isFavorite = isFavorite,
                 onBack = onBack,
                 onToggleFavorite = onToggleFavorite,
@@ -113,40 +130,58 @@ fun OnlineMusicSearchScreen(
                 .padding(innerPadding),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            TabRow(
-                selectedTabIndex = activeTab,
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 720.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
             ) {
-                Tab(
-                    selected = activeTab == 0,
-                    onClick = { activeTab = 0 },
-                    text = { Text("本地", maxLines = 1) },
-                    icon = { Icon(Icons.Rounded.LibraryMusic, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("audio_tab_local")
-                )
-                Tab(
-                    selected = activeTab == 1,
-                    onClick = { activeTab = 1 },
-                    text = { Text("电台", maxLines = 1) },
-                    icon = { Icon(Icons.Rounded.Radio, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("audio_tab_radio")
-                )
-                Tab(
-                    selected = activeTab == 2,
-                    onClick = { activeTab = 2 },
-                    text = { Text("播客", maxLines = 1) },
-                    icon = { Icon(Icons.Rounded.Podcasts, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("audio_tab_podcast")
-                )
-                Tab(
-                    selected = activeTab == 3,
-                    onClick = { activeTab = 3 },
-                    text = { Text("试听", maxLines = 1) },
-                    icon = { Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("audio_tab_itunes")
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    tabs.forEach { (tabInfo, tag) ->
+                        val (idx, label, icon) = tabInfo
+                        val selected = activeTab == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.surface else Color.Transparent
+                                )
+                                .clickable { activeTab = idx }
+                                .padding(vertical = 10.dp)
+                                .testTag(tag),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             Box(

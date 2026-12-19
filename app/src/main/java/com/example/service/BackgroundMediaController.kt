@@ -15,11 +15,18 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import android.graphics.Bitmap
+import com.example.audio.AudioEffectsController
+import com.example.audio.AudioLibraryPrefs
+import com.example.audio.AudioParsers
+import com.example.audio.LocalArtworkCache
+import com.example.audio.LrcLine
 import com.example.network.OnlineAudioParsers
 import com.example.network.SafeUrlValidator
 import kotlinx.coroutines.CoroutineScope
@@ -75,7 +82,15 @@ data class BackgroundMediaUiState(
     val queue: List<AudioQueueItem> = emptyList(),
     val queueIndex: Int = -1,
     val repeatMode: AudioRepeatMode = AudioRepeatMode.LIST,
+    val isShuffle: Boolean = false,
     val sleepTimerRemainingSec: Int? = null,
+    val audioFormatLabel: String = "",
+    val artworkBitmap: Bitmap? = null,
+    val primaryColorArgb: Int = 0xFF3A4F9A.toInt(),
+    val accentColorArgb: Int = 0xFF7B61FF.toInt(),
+    val lrcLines: List<LrcLine> = emptyList(),
+    val likedIds: Set<String> = emptySet(),
+    val recentIds: List<String> = emptyList(),
     val errorMessage: String? = null
 ) {
     val hasActiveMedia: Boolean
@@ -92,6 +107,9 @@ data class BackgroundMediaUiState(
 
     val currentItem: AudioQueueItem?
         get() = queue.getOrNull(queueIndex)
+
+    val isCurrentLiked: Boolean
+        get() = activeUtteranceId != null && activeUtteranceId in likedIds
 }
 
 object BackgroundMediaController {
@@ -181,6 +199,7 @@ object BackgroundMediaController {
                     Player.STATE_READY -> {
                         val dur = if (currentIsLive) 0L else player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
                         val playing = player.playWhenReady && player.isPlaying
+                        runCatching { AudioEffectsController.attachToSession(ctxLocal, player.audioSessionId) }
                         _state.update {
                             it.copy(
                                 isPlaying = playing || player.playWhenReady,
@@ -219,6 +238,34 @@ object BackgroundMediaController {
                     startProgressPolling(sessionToken)
                 } else {
                     progressJob?.cancel()
+                }
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                if (_state.value.mode == MediaPlaybackMode.TTS || _state.value.mode == MediaPlaybackMode.IDLE) return
+                val audioFormat = tracks.groups
+                    .filter { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+                    .firstNotNullOfOrNull { g ->
+                        (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it) }
+                    }
+                if (audioFormat != null) {
+                    val label = AudioParsers.formatAudioFormatLabel(
+                        mimeType = audioFormat.sampleMimeType,
+                        bitrateBps = audioFormat.bitrate.takeIf { it > 0 } ?: audioFormat.averageBitrate,
+                        sampleRateHz = audioFormat.sampleRate,
+                        channelCount = audioFormat.channelCount,
+                        isLive = currentIsLive
+                    )
+                    if (label.isNotBlank()) {
+                        _state.update { it.copy(audioFormatLabel = label) }
+                    }
+                }
+            }
+
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                val ctxLocal = appContext ?: return
+                if (audioSessionId > 0) {
+                    runCatching { AudioEffectsController.attachToSession(ctxLocal, audioSessionId) }
                 }
             }
 
@@ -277,6 +324,75 @@ object BackgroundMediaController {
                 AudioRepeatMode.OFF -> AudioRepeatMode.LIST
             }
             cur.copy(repeatMode = next)
+        }
+    }
+
+    fun toggleShuffle() {
+        _state.update { it.copy(isShuffle = !it.isShuffle) }
+    }
+
+    fun ensureLibraryPrefsLoaded(context: Context) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        _state.update { cur ->
+            cur.copy(
+                likedIds = AudioLibraryPrefs.loadLikedIds(ctx),
+                recentIds = AudioLibraryPrefs.loadRecentIds(ctx)
+            )
+        }
+    }
+
+    fun toggleLikeTrack(context: Context, trackId: String): Boolean {
+        val ctx = context.applicationContext
+        appContext = ctx
+        val updated = AudioLibraryPrefs.toggleLiked(ctx, trackId)
+        _state.update { it.copy(likedIds = updated) }
+        return trackId in updated
+    }
+
+    fun setLyricsForCurrent(context: Context, rawLrc: String) {
+        val curId = _state.value.activeUtteranceId ?: return
+        val lines = AudioParsers.parseLrcLyrics(rawLrc)
+        AudioLibraryPrefs.saveCustomLyrics(context, curId, rawLrc)
+        _state.update { it.copy(lrcLines = lines) }
+    }
+
+    fun playNextInQueue(item: AudioQueueItem) {
+        _state.update { cur ->
+            if (cur.queue.isEmpty()) return@update cur
+            val mutable = cur.queue.filterNot { it.id == item.id }.toMutableList()
+            val curIdx = mutable.indexOfFirst { it.id == cur.activeUtteranceId }
+            val insertAt = (if (curIdx >= 0) curIdx + 1 else cur.queueIndex + 1).coerceIn(0, mutable.size)
+            mutable.add(insertAt, item)
+            val newCurIdx = mutable.indexOfFirst { it.id == cur.activeUtteranceId }.coerceAtLeast(0)
+            cur.copy(queue = mutable, queueIndex = newCurIdx)
+        }
+    }
+
+    fun removeFromQueue(index: Int) {
+        _state.update { cur ->
+            if (index !in cur.queue.indices || cur.queue.size <= 1) return@update cur
+            val mutable = cur.queue.toMutableList()
+            mutable.removeAt(index)
+            val newIdx = when {
+                index < cur.queueIndex -> cur.queueIndex - 1
+                index == cur.queueIndex -> cur.queueIndex.coerceAtMost(mutable.lastIndex)
+                else -> cur.queueIndex
+            }
+            cur.copy(queue = mutable, queueIndex = newIdx)
+        }
+    }
+
+    fun moveInQueue(fromIndex: Int, toIndex: Int) {
+        _state.update { cur ->
+            if (fromIndex !in cur.queue.indices || toIndex !in cur.queue.indices || fromIndex == toIndex) {
+                return@update cur
+            }
+            val mutable = cur.queue.toMutableList()
+            val moved = mutable.removeAt(fromIndex)
+            mutable.add(toIndex, moved)
+            val newIdx = mutable.indexOfFirst { it.id == cur.activeUtteranceId }.coerceAtLeast(0)
+            cur.copy(queue = mutable, queueIndex = newIdx)
         }
     }
 
@@ -363,6 +479,13 @@ object BackgroundMediaController {
         currentIsLive = target.isLive
         activeFallbackUrl = fallbackUrl
 
+        val recentUpdated = AudioLibraryPrefs.recordRecent(ctx, target.id)
+        val likedNow = AudioLibraryPrefs.loadLikedIds(ctx)
+        val (seedPrimary, seedAccent) = LocalArtworkCache.paletteForSeed(target.id + target.title)
+        val savedLrc = AudioLibraryPrefs.loadCustomLyrics(ctx, target.id)
+        val initialLrc = savedLrc?.let { AudioParsers.parseLrcLyrics(it) }.orEmpty()
+        val myToken = sessionToken
+
         _state.update {
             it.copy(
                 mode = if (target.isLive) MediaPlaybackMode.LIVE_RADIO else MediaPlaybackMode.AUDIO_TRACK,
@@ -377,10 +500,39 @@ object BackgroundMediaController {
                 durationMs = if (target.isLive) 0L else target.durationHintMs,
                 queue = items,
                 queueIndex = idx,
+                audioFormatLabel = if (target.isLive) "LIVE" else "",
+                artworkBitmap = LocalArtworkCache.getCachedBitmap(rawUrl),
+                primaryColorArgb = seedPrimary,
+                accentColorArgb = seedAccent,
+                lrcLines = initialLrc,
+                likedIds = likedNow,
+                recentIds = recentUpdated,
                 errorMessage = null
             )
         }
         MediaPlaybackService.startOrUpdate(ctx)
+
+        scope.launch {
+            val visual = LocalArtworkCache.loadVisual(ctx, rawUrl, target.id + target.title)
+            val sidecarLrc = if (initialLrc.isEmpty() && local) {
+                LocalArtworkCache.loadEmbeddedLyrics(ctx, rawUrl)?.let { AudioParsers.parseLrcLyrics(it) }.orEmpty()
+            } else {
+                emptyList()
+            }
+            if (sessionToken == myToken) {
+                _state.update {
+                    it.copy(
+                        artworkBitmap = visual.bitmap,
+                        primaryColorArgb = visual.primaryArgb,
+                        accentColorArgb = visual.accentArgb,
+                        lrcLines = if (it.lrcLines.isEmpty() && sidecarLrc.isNotEmpty()) sidecarLrc else it.lrcLines
+                    )
+                }
+                if (visual.bitmap != null) {
+                    MediaPlaybackService.startOrUpdate(ctx)
+                }
+            }
+        }
 
         runCatching {
             val player = ensureExoPlayer(ctx)
@@ -469,7 +621,12 @@ object BackgroundMediaController {
         val ctx = context?.applicationContext ?: appContext ?: return
         val cur = _state.value
         if (cur.queue.isEmpty()) return
-        val nextIndex = if (cur.queueIndex + 1 < cur.queue.size) cur.queueIndex + 1 else 0
+        val nextIndex = if (cur.isShuffle && cur.queue.size > 1) {
+            val candidates = cur.queue.indices.filter { it != cur.queueIndex }
+            candidates.random()
+        } else {
+            if (cur.queueIndex + 1 < cur.queue.size) cur.queueIndex + 1 else 0
+        }
         playQueue(ctx, cur.queue, nextIndex)
     }
 
@@ -491,6 +648,10 @@ object BackgroundMediaController {
             cur.mode == MediaPlaybackMode.AUDIO_TRACK && cur.repeatMode == AudioRepeatMode.ONE -> {
                 seekTo(0L)
                 resumeMedia()
+            }
+            cur.isShuffle && cur.queue.size > 1 && cur.repeatMode != AudioRepeatMode.OFF -> {
+                val candidates = cur.queue.indices.filter { it != cur.queueIndex }
+                playQueue(ctx, cur.queue, candidates.random())
             }
             cur.queue.size > 1 && cur.queueIndex + 1 < cur.queue.size -> {
                 playQueue(ctx, cur.queue, cur.queueIndex + 1)
@@ -714,7 +875,7 @@ object BackgroundMediaController {
                         )
                     }
                 }
-                delay(500L)
+                delay(280L)
             }
         }
     }
