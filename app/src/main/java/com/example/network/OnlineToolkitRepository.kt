@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
 
 class OnlineToolkitRepository {
 
-    val defaultUserAgent = "LightToolbox/0.0.1.rc.01 (Android; OpenSource)"
+    val defaultUserAgent = "LightToolbox/0.0.1.rc.02 (Android; OpenSource)"
 
     internal val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(7, TimeUnit.SECONDS)

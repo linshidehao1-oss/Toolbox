@@ -61,7 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.R
+import com.linshidehao.toolbox.R
 import com.example.data.local.PomodoroRecordEntity
 import com.example.service.ActiveTimerController
 import com.example.service.PomodoroFocusMode

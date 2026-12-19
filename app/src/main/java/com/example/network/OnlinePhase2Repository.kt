@@ -473,7 +473,11 @@ class OnlinePhase2Repository(
             }
         }
 
-    suspend fun fetchHackerNewsStories(board: String = "topstories", limit: Int = 20): Result<List<HnStoryItem>> =
+    suspend fun fetchHackerNewsStories(
+        board: String = "topstories",
+        limit: Int = 20,
+        offset: Int = 0
+    ): Result<List<HnStoryItem>> =
         withContext(Dispatchers.IO) {
             val cleanBoard = when (board) {
                 "topstories", "beststories", "newstories", "showstories", "askstories" -> board
@@ -481,7 +485,7 @@ class OnlinePhase2Repository(
             }
             val idsRes = baseRepo.getString("https://hacker-news.firebaseio.com/v0/$cleanBoard.json")
             val ids = idsRes.getOrElse { return@withContext Result.failure(it) }
-                .let { OnlinePhase2Parsers.parseHnIdList(it).take(limit) }
+                .let { OnlinePhase2Parsers.parseHnIdList(it).drop(offset.coerceAtLeast(0)).take(limit) }
             val stories = coroutineScope {
                 ids.map { id ->
                     async {
@@ -506,6 +510,35 @@ class OnlinePhase2Repository(
                 }.awaitAll().filterNotNull()
             }
         }
+
+    suspend fun fetchHackerNewsCommentThreads(
+        kidIds: List<Long>,
+        maxTop: Int = 12,
+        maxRepliesPerTop: Int = 3
+    ): List<HnCommentThread> = withContext(Dispatchers.IO) {
+        coroutineScope {
+            val topComments = kidIds.take(maxTop).map { id ->
+                async {
+                    baseRepo.getString("https://hacker-news.firebaseio.com/v0/item/$id.json")
+                        .getOrNull()
+                        ?.let { OnlinePhase2Parsers.parseHnCommentJson(it) }
+                }
+            }.awaitAll().filterNotNull()
+
+            topComments.map { comment ->
+                async {
+                    val replies = comment.kids.take(maxRepliesPerTop).map { replyId ->
+                        async {
+                            baseRepo.getString("https://hacker-news.firebaseio.com/v0/item/$replyId.json")
+                                .getOrNull()
+                                ?.let { OnlinePhase2Parsers.parseHnCommentJson(it) }
+                        }
+                    }.awaitAll().filterNotNull()
+                    HnCommentThread(comment = comment, replies = replies)
+                }
+            }.awaitAll()
+        }
+    }
 
     suspend fun fetchIssPosition(): Result<IssPositionInfo> = withContext(Dispatchers.IO) {
         baseRepo.getString("https://api.wheretheiss.at/v1/satellites/25544").mapCatching { body ->

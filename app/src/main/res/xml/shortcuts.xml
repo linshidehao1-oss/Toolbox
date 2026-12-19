@@ -7,9 +7,9 @@
         android:shortcutLongLabel="@string/shortcut_calc_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.aistudio.toolbox.qkxwzm"
+            android:targetPackage="com.linshidehao.toolbox"
             android:targetClass="com.example.MainActivity">
-            <extra android:name="com.example.extra.TOOL_KEY" android:value="calculator" />
+            <extra android:name="com.linshidehao.toolbox.extra.TOOL_KEY" android:value="calculator" />
         </intent>
     </shortcut>
 
@@ -21,9 +21,9 @@
         android:shortcutLongLabel="@string/shortcut_todo_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.aistudio.toolbox.qkxwzm"
+            android:targetPackage="com.linshidehao.toolbox"
             android:targetClass="com.example.MainActivity">
-            <extra android:name="com.example.extra.TOOL_KEY" android:value="todo_list" />
+            <extra android:name="com.linshidehao.toolbox.extra.TOOL_KEY" android:value="todo_list" />
         </intent>
     </shortcut>
 
@@ -35,9 +35,9 @@
         android:shortcutLongLabel="@string/shortcut_pomodoro_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.aistudio.toolbox.qkxwzm"
+            android:targetPackage="com.linshidehao.toolbox"
             android:targetClass="com.example.MainActivity">
-            <extra android:name="com.example.extra.TOOL_KEY" android:value="pomodoro" />
+            <extra android:name="com.linshidehao.toolbox.extra.TOOL_KEY" android:value="pomodoro" />
         </intent>
     </shortcut>
 
@@ -49,9 +49,9 @@
         android:shortcutLongLabel="@string/shortcut_scan_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.aistudio.toolbox.qkxwzm"
+            android:targetPackage="com.linshidehao.toolbox"
             android:targetClass="com.example.MainActivity">
-            <extra android:name="com.example.extra.TOOL_KEY" android:value="online_url_expand" />
+            <extra android:name="com.linshidehao.toolbox.extra.TOOL_KEY" android:value="online_url_expand" />
         </intent>
     </shortcut>
 </shortcuts>

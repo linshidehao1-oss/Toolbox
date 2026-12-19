@@ -183,7 +183,13 @@ data class HnCommentItem(
     val id: Long,
     val by: String,
     val text: String,
-    val timeSec: Long
+    val timeSec: Long,
+    val kids: List<Long> = emptyList()
+)
+
+data class HnCommentThread(
+    val comment: HnCommentItem,
+    val replies: List<HnCommentItem> = emptyList()
 )
 
 data class IssPositionInfo(
@@ -626,8 +632,72 @@ object OnlinePhase2Parsers {
         val text = obj["text"]?.jsonPrimitive?.contentOrNull?.let(::stripHtmlTags)?.takeIf { it.isNotBlank() }
             ?: return@runCatching null
         val time = obj["time"]?.jsonPrimitive?.longOrNull ?: 0L
-        HnCommentItem(id, by, text, time)
+        val kids = obj["kids"]?.jsonArray?.mapNotNull { it.jsonPrimitive.longOrNull }.orEmpty()
+        HnCommentItem(id, by, text, time, kids)
     }.getOrNull()
+
+    fun extractStoryDomain(url: String?): String? {
+        val raw = url?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching {
+            val host = java.net.URI(raw).host?.lowercase().orEmpty()
+            host.removePrefix("www.").takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
+    fun formatRelativeTimeZh(timeSec: Long, nowSec: Long = System.currentTimeMillis() / 1000L): String {
+        if (timeSec <= 0L) return ""
+        val diff = (nowSec - timeSec).coerceAtLeast(0L)
+        return when {
+            diff < 60L -> "刚刚"
+            diff < 3600L -> "${diff / 60L} 分钟前"
+            diff < 86400L -> "${diff / 3600L} 小时前"
+            diff < 86400L * 30L -> "${diff / 86400L} 天前"
+            else -> "${diff / (86400L * 30L)} 个月前"
+        }
+    }
+
+    fun encodeHnBookmarks(stories: List<HnStoryItem>): String {
+        val arr = kotlinx.serialization.json.buildJsonArray {
+            stories.take(100).forEach { s ->
+                add(kotlinx.serialization.json.buildJsonObject {
+                    put("id", kotlinx.serialization.json.JsonPrimitive(s.id))
+                    put("title", kotlinx.serialization.json.JsonPrimitive(s.title))
+                    if (!s.url.isNullOrBlank()) put("url", kotlinx.serialization.json.JsonPrimitive(s.url))
+                    put("by", kotlinx.serialization.json.JsonPrimitive(s.by))
+                    put("score", kotlinx.serialization.json.JsonPrimitive(s.score))
+                    put("descendants", kotlinx.serialization.json.JsonPrimitive(s.descendants))
+                    put("time", kotlinx.serialization.json.JsonPrimitive(s.timeSec))
+                    if (!s.text.isNullOrBlank()) put("text", kotlinx.serialization.json.JsonPrimitive(s.text))
+                    put("kids", kotlinx.serialization.json.buildJsonArray {
+                        s.kids.take(20).forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+                    })
+                })
+            }
+        }
+        return arr.toString()
+    }
+
+    fun decodeHnBookmarks(raw: String?): List<HnStoryItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            json.parseToJsonElement(raw).jsonArray.mapNotNull { el ->
+                val obj = el.jsonObject
+                val id = obj["id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+                val title = obj["title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                HnStoryItem(
+                    id = id,
+                    title = title,
+                    url = obj["url"]?.jsonPrimitive?.contentOrNull,
+                    by = obj["by"]?.jsonPrimitive?.contentOrNull ?: "anon",
+                    score = obj["score"]?.jsonPrimitive?.intOrNull ?: 0,
+                    descendants = obj["descendants"]?.jsonPrimitive?.intOrNull ?: 0,
+                    timeSec = obj["time"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    text = obj["text"]?.jsonPrimitive?.contentOrNull,
+                    kids = obj["kids"]?.jsonArray?.mapNotNull { it.jsonPrimitive.longOrNull }.orEmpty()
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
 
     fun parseIssPositionJson(body: String): IssPositionInfo? = runCatching {
         val obj = json.parseToJsonElement(body).jsonObject

@@ -7,15 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Manual build label (e.g. v0.0.1.rc.01)'
+        description: 'Release version label (e.g. v0.0.1.rc.02)'
         required: false
-        default: 'v0.0.1.rc.01'
+        default: 'v0.0.1.rc.02'
 
 permissions:
   contents: write
 
 jobs:
-  build-apk:
+  build-release-apk:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -33,22 +33,21 @@ jobs:
       - name: Ensure Gradle wrapper is executable
         run: chmod +x ./gradlew
 
-      - name: Prepare debug keystore
+      - name: Verify required signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v -keystore debug.keystore -storepass android \
-                -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
-                -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-            fi
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing required GitHub Secrets (ANDROID_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD). Release builds must not fall back to debug signing."
+            exit 1
           fi
 
       - name: Run core JVM unit tests
         run: ./gradlew :app:testDebugUnitTest --tests "com.example.ToolboxLogicTest"
 
-      - name: Build APK (Signed Release if secrets set, else Debug APK)
+      - name: Decode release keystore and build signed Release APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -57,31 +56,42 @@ jobs:
         run: |
           mkdir -p release-assets
           SAFE_TAG="${TAG_NAME//\//-}"
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
-            export KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks"
-            ./gradlew :app:assembleRelease
-            APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-            cp "$APK_SRC" "release-assets/LightToolbox-${SAFE_TAG}-release.apk"
-          else
-            ./gradlew :app:assembleDebug
-            APK_SRC=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-            cp "$APK_SRC" "release-assets/LightToolbox-${SAFE_TAG}-debug.apk"
+          if [[ "$SAFE_TAG" != v* ]]; then
+            SAFE_TAG="v${SAFE_TAG}"
           fi
-          rm -f my-upload-key.jks
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "${{ github.workspace }}/my-upload-key.jks"
+          export KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks"
+          ./gradlew :app:assembleRelease
+          APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$APK_SRC" ]; then
+            echo "::error::Release APK output not found."
+            exit 1
+          fi
+          OUT_APK="release-assets/LightToolbox-${SAFE_TAG}-release.apk"
+          cp "$APK_SRC" "$OUT_APK"
+          (cd release-assets && sha256sum "LightToolbox-${SAFE_TAG}-release.apk" > "LightToolbox-${SAFE_TAG}-release.apk.sha256")
           ls -lh release-assets/
+          cat "release-assets/LightToolbox-${SAFE_TAG}-release.apk.sha256"
 
-      - name: Upload APK workflow artifact
+      - name: Cleanup decoded keystore
+        if: always()
+        run: rm -f "${{ github.workspace }}/my-upload-key.jks"
+
+      - name: Upload signed APK & SHA-256 artifact
         uses: actions/upload-artifact@v4
         with:
-          name: lighttoolbox-apk
-          path: release-assets/*.apk
+          name: lighttoolbox-release-apk
+          path: |
+            release-assets/*.apk
+            release-assets/*.sha256
           retention-days: 30
 
-      - name: Publish APK to GitHub Releases
+      - name: Publish signed APK to GitHub Releases
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: release-assets/*.apk
+          files: |
+            release-assets/*.apk
+            release-assets/*.sha256
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, 'rc') || contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') }}

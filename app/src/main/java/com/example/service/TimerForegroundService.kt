@@ -10,7 +10,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.example.R
+import com.linshidehao.toolbox.R
 import com.example.model.ToolId
 import com.example.ui.screens.tools.efficiency.formatCountdownSeconds
 import com.example.util.ToolboxLinks

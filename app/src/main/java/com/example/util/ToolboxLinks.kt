@@ -14,8 +14,10 @@ data class LaunchToolRequest(
 )
 
 object ToolboxLinks {
-    const val EXTRA_TOOL_KEY = "com.example.extra.TOOL_KEY"
-    const val EXTRA_AUTO_ACTION = "com.example.extra.AUTO_ACTION"
+    const val EXTRA_TOOL_KEY = "com.linshidehao.toolbox.extra.TOOL_KEY"
+    const val EXTRA_AUTO_ACTION = "com.linshidehao.toolbox.extra.AUTO_ACTION"
+    private const val LEGACY_EXTRA_TOOL_KEY = "com.example.extra.TOOL_KEY"
+    private const val LEGACY_EXTRA_AUTO_ACTION = "com.example.extra.AUTO_ACTION"
     const val AUTO_ACTION_START_POMODORO = "start_pomodoro"
 
     fun parseToolKeyAndAction(
@@ -42,8 +44,8 @@ object ToolboxLinks {
         if (intent == null) return null
         val uri: Uri? = intent.data
         val parsed = parseToolKeyAndAction(
-            extraToolKey = intent.getStringExtra(EXTRA_TOOL_KEY),
-            extraAction = intent.getStringExtra(EXTRA_AUTO_ACTION),
+            extraToolKey = intent.getStringExtra(EXTRA_TOOL_KEY) ?: intent.getStringExtra(LEGACY_EXTRA_TOOL_KEY),
+            extraAction = intent.getStringExtra(EXTRA_AUTO_ACTION) ?: intent.getStringExtra(LEGACY_EXTRA_AUTO_ACTION),
             dataScheme = uri?.scheme,
             dataHost = uri?.host,
             dataLastSegment = uri?.lastPathSegment

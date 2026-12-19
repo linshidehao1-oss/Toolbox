@@ -3,7 +3,7 @@ package com.example.service
 import android.content.Context
 import android.os.SystemClock
 import androidx.glance.appwidget.updateAll
-import com.example.R
+import com.linshidehao.toolbox.R
 import com.example.data.local.LocalToolboxRepository
 import com.example.data.local.ToolboxDatabase
 import com.example.model.ToolId

@@ -32,7 +32,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
         <activity
-            android:name=".MainActivity"
+            android:name="com.example.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication"
@@ -51,7 +51,7 @@
 
         <!-- Foreground Services -->
         <service
-            android:name=".service.TimerForegroundService"
+            android:name="com.example.service.TimerForegroundService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
@@ -60,13 +60,13 @@
         </service>
 
         <service
-            android:name=".service.MediaPlaybackService"
+            android:name="com.example.service.MediaPlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
         <!-- Quick Settings Tiles -->
         <service
-            android:name=".service.FillLightTileService"
+            android:name="com.example.service.FillLightTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_light"
             android:label="@string/tile_fill_light"
@@ -80,7 +80,7 @@
         </service>
 
         <service
-            android:name=".service.PomodoroTileService"
+            android:name="com.example.service.PomodoroTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_pomodoro"
             android:label="@string/tile_pomodoro"
@@ -95,7 +95,7 @@
 
         <!-- Home Screen Glance Widgets -->
         <receiver
-            android:name=".widget.TodoWidgetReceiver"
+            android:name="com.example.widget.TodoWidgetReceiver"
             android:exported="false"
             android:label="@string/widget_todo_label">
             <intent-filter>
@@ -107,7 +107,7 @@
         </receiver>
 
         <receiver
-            android:name=".widget.DaysCounterWidgetReceiver"
+            android:name="com.example.widget.DaysCounterWidgetReceiver"
             android:exported="false"
             android:label="@string/widget_days_label">
             <intent-filter>
@@ -119,7 +119,7 @@
         </receiver>
 
         <receiver
-            android:name=".widget.CounterWidgetReceiver"
+            android:name="com.example.widget.CounterWidgetReceiver"
             android:exported="false"
             android:label="@string/widget_counter_label">
             <intent-filter>
@@ -131,7 +131,7 @@
         </receiver>
 
         <receiver
-            android:name=".widget.PomodoroWidgetReceiver"
+            android:name="com.example.widget.PomodoroWidgetReceiver"
             android:exported="false"
             android:label="@string/widget_pomodoro_label">
             <intent-filter>
@@ -143,7 +143,7 @@
         </receiver>
 
         <receiver
-            android:name=".widget.WeatherWidgetReceiver"
+            android:name="com.example.widget.WeatherWidgetReceiver"
             android:exported="false"
             android:label="@string/widget_weather_label">
             <intent-filter>
@@ -155,7 +155,7 @@
         </receiver>
 
         <receiver
-            android:name=".widget.CurrencyWidgetReceiver"
+            android:name="com.example.widget.CurrencyWidgetReceiver"
             android:exported="false"
             android:label="@string/widget_currency_label">
             <intent-filter>

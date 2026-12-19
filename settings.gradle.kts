@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "轻巧工具箱"
+rootProject.name = "LightToolbox"
 
 include(":app")

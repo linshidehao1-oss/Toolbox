@@ -1,5 +1,6 @@
 package com.example
 
+import com.linshidehao.toolbox.R
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -217,6 +218,8 @@ fun ToolboxApp(
     val widgetAppearance by viewModel.widgetAppearance.collectAsStateWithLifecycle()
     val favoriteRadioStations by viewModel.favoriteRadioStations.collectAsStateWithLifecycle()
     val subscribedPodcasts by viewModel.subscribedPodcasts.collectAsStateWithLifecycle()
+    val hnBookmarks by viewModel.hnBookmarks.collectAsStateWithLifecycle()
+    val hnReadIds by viewModel.hnReadIds.collectAsStateWithLifecycle()
     val mediaState by BackgroundMediaController.state.collectAsStateWithLifecycle()
     var showNowPlayingSheet by remember { mutableStateOf(false) }
 
@@ -472,7 +475,9 @@ fun ToolboxApp(
                             onOpenTool = ::openTool,
                             onToggleFavorite = ::toggleFavoriteWithFeedback,
                             onClearRecents = viewModel::clearRecents,
-                            onNavigateHome = { navigateToTab(HomeRoute) }
+                            onNavigateHome = { navigateToTab(HomeRoute) },
+                            onPinFavorite = { tool -> viewModel.pinFavoriteToTop(tool.id.key) },
+                            onMoveFavorite = { tool, delta -> viewModel.moveFavorite(tool.id.key, delta) }
                         )
                     }
 
@@ -1044,6 +1049,10 @@ fun ToolboxApp(
                             )
                             ToolId.ONLINE_HACKER_NEWS -> OnlineHackerNewsScreen(
                                 phase2Repo = viewModel.phase2Repo,
+                                bookmarks = hnBookmarks,
+                                readIds = hnReadIds,
+                                onToggleBookmark = viewModel::toggleHnBookmark,
+                                onMarkRead = viewModel::markHnRead,
                                 isOnline = isOnline,
                                 onRefreshConnectivity = viewModel::refreshConnectivity,
                                 isFavorite = isFav,

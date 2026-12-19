@@ -68,6 +68,7 @@ class PreferencesRepository(private val context: Context) {
 
     private object Keys {
         val FAVORITES = stringSetPreferencesKey("favorite_tools")
+        val FAVORITE_ORDER = stringPreferencesKey("favorite_tools_order")
         val RECENTS = stringPreferencesKey("recent_tools")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
@@ -85,6 +86,8 @@ class PreferencesRepository(private val context: Context) {
         val VPN_FAKE_IP_COMPAT = booleanPreferencesKey("vpn_fake_ip_compat")
         val TTS_PREFERRED_VOICE = stringPreferencesKey("tts_preferred_voice")
         val WIDGET_APPEARANCE_JSON = stringPreferencesKey("widget_appearance_json")
+        val HN_BOOKMARKS_JSON = stringPreferencesKey("hn_bookmarks_json")
+        val HN_READ_IDS = stringPreferencesKey("hn_read_ids")
     }
 
     private val defaultFavorites = setOf(
@@ -96,6 +99,21 @@ class PreferencesRepository(private val context: Context) {
 
     val favoriteToolIds: Flow<Set<String>> = context.toolboxDataStore.data.map { prefs ->
         prefs[Keys.FAVORITES] ?: defaultFavorites
+    }
+
+    val favoriteToolOrder: Flow<List<String>> = context.toolboxDataStore.data.map { prefs ->
+        val raw = prefs[Keys.FAVORITE_ORDER].orEmpty()
+        if (raw.isBlank()) emptyList() else raw.split(",").filter { it.isNotBlank() }
+    }
+
+    val hnBookmarksJson: Flow<String?> = context.toolboxDataStore.data.map { prefs ->
+        prefs[Keys.HN_BOOKMARKS_JSON]
+    }
+
+    val hnReadIds: Flow<Set<Long>> = context.toolboxDataStore.data.map { prefs ->
+        val raw = prefs[Keys.HN_READ_IDS].orEmpty()
+        if (raw.isBlank()) emptySet()
+        else raw.split(",").mapNotNull { it.toLongOrNull() }.toSet()
     }
 
     val recentToolIds: Flow<List<String>> = context.toolboxDataStore.data.map { prefs ->
@@ -188,7 +206,74 @@ class PreferencesRepository(private val context: Context) {
     suspend fun toggleFavorite(toolKey: String) {
         context.toolboxDataStore.edit { prefs ->
             val current = prefs[Keys.FAVORITES] ?: defaultFavorites
-            prefs[Keys.FAVORITES] = if (toolKey in current) current - toolKey else current + toolKey
+            val order = prefs[Keys.FAVORITE_ORDER].orEmpty()
+                .split(",")
+                .filter { it.isNotBlank() && it in current }
+                .toMutableList()
+            current.forEach { if (it !in order) order.add(it) }
+
+            if (toolKey in current) {
+                prefs[Keys.FAVORITES] = current - toolKey
+                order.remove(toolKey)
+            } else {
+                prefs[Keys.FAVORITES] = current + toolKey
+                order.add(toolKey)
+            }
+            prefs[Keys.FAVORITE_ORDER] = order.joinToString(",")
+        }
+    }
+
+    suspend fun pinFavoriteToTop(toolKey: String) {
+        context.toolboxDataStore.edit { prefs ->
+            val current = prefs[Keys.FAVORITES] ?: defaultFavorites
+            if (toolKey !in current) return@edit
+            val order = prefs[Keys.FAVORITE_ORDER].orEmpty()
+                .split(",")
+                .filter { it.isNotBlank() && it in current }
+                .toMutableList()
+            current.forEach { if (it !in order) order.add(it) }
+            order.remove(toolKey)
+            order.add(0, toolKey)
+            prefs[Keys.FAVORITE_ORDER] = order.joinToString(",")
+        }
+    }
+
+    suspend fun moveFavorite(toolKey: String, delta: Int) {
+        context.toolboxDataStore.edit { prefs ->
+            val current = prefs[Keys.FAVORITES] ?: defaultFavorites
+            if (toolKey !in current) return@edit
+            val order = prefs[Keys.FAVORITE_ORDER].orEmpty()
+                .split(",")
+                .filter { it.isNotBlank() && it in current }
+                .toMutableList()
+            current.forEach { if (it !in order) order.add(it) }
+            val idx = order.indexOf(toolKey)
+            if (idx < 0) return@edit
+            val newIdx = (idx + delta).coerceIn(0, order.lastIndex)
+            if (newIdx != idx) {
+                order.removeAt(idx)
+                order.add(newIdx, toolKey)
+                prefs[Keys.FAVORITE_ORDER] = order.joinToString(",")
+            }
+        }
+    }
+
+    suspend fun saveHnBookmarksJson(rawJson: String) {
+        context.toolboxDataStore.edit { prefs ->
+            prefs[Keys.HN_BOOKMARKS_JSON] = rawJson
+        }
+    }
+
+    suspend fun markHnStoryRead(storyId: Long) {
+        context.toolboxDataStore.edit { prefs ->
+            val list = prefs[Keys.HN_READ_IDS].orEmpty()
+                .split(",")
+                .filter { it.isNotBlank() }
+                .toMutableList()
+            val idStr = storyId.toString()
+            list.remove(idStr)
+            list.add(0, idStr)
+            prefs[Keys.HN_READ_IDS] = list.take(200).joinToString(",")
         }
     }
 
@@ -197,7 +282,7 @@ class PreferencesRepository(private val context: Context) {
             val current = prefs[Keys.RECENTS].orEmpty()
                 .split(",")
                 .filter { it.isNotBlank() && it != toolKey }
-            val updated = (listOf(toolKey) + current).take(6)
+            val updated = (listOf(toolKey) + current).take(12)
             prefs[Keys.RECENTS] = updated.joinToString(",")
         }
     }

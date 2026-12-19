@@ -31,7 +31,7 @@ import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import com.example.R
+import com.linshidehao.toolbox.R
 import com.example.data.PreferencesRepository
 import com.example.data.WidgetAppearanceSettings
 import com.example.data.local.ToolboxDatabase

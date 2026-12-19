@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Weekend
@@ -39,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,8 +54,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.model.ToolCategory
+import com.example.model.ToolId
 import com.example.model.ToolSpec
 import com.example.model.ToolboxCatalog
 import com.example.ui.components.EfficiencyToolRowItem
@@ -60,6 +64,7 @@ import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.AccentRose
 import com.example.ui.theme.BrandIndigo
 import com.example.viewmodel.ToolboxUiState
+import com.linshidehao.toolbox.R
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -104,6 +109,18 @@ fun HomeScreen(
         }
     }
 
+    val recentHighlights = remember(uiState.recentKeys) {
+        uiState.recentTools.take(6)
+    }
+    val starterTools = remember {
+        listOfNotNull(
+            ToolboxCatalog.findByKey(ToolId.CALCULATOR.key),
+            ToolboxCatalog.findByKey(ToolId.TODO_LIST.key),
+            ToolboxCatalog.findByKey(ToolId.POMODORO.key),
+            ToolboxCatalog.findByKey(ToolId.DAYS_COUNTER.key)
+        )
+    }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -129,25 +146,19 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "${stringResource(R.string.app_name)} · 单机",
+                                text = stringResource(R.string.app_name),
                                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onBackground
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "${ToolboxCatalog.offlineTools.size - ToolboxCatalog.gameTools.size} 工具 · ${ToolboxCatalog.gameTools.size} 游戏",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
+                            Text(
+                                text = "离线优先 · ${ToolboxCatalog.offlineTools.size - ToolboxCatalog.gameTools.size} 项工具与 ${ToolboxCatalog.gameTools.size} 款小游戏",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         IconButton(
                             onClick = onOpenSettings,
@@ -164,7 +175,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Global Quick Search
+                // Quick Search
                 item {
                     OutlinedTextField(
                         value = uiState.searchQuery,
@@ -211,22 +222,102 @@ fun HomeScreen(
                 }
 
                 if (query.isEmpty()) {
-                    // Balanced 4-module Hub
-                    item {
-                        Text(
-                            text = "四大纯离线单机模块 · 零网随时可用",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 2.dp)
-                        )
+                    // Highlighted Recent Usage strip
+                    val stripTools = if (recentHighlights.isNotEmpty()) recentHighlights else starterTools
+                    val stripTitle = if (recentHighlights.isNotEmpty()) "最近使用" else "常用推荐"
+                    if (stripTools.isNotEmpty()) {
+                        item {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("home_recent_section"),
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.History,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = stripTitle,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Text(
+                                            text = if (recentHighlights.isNotEmpty()) "一键直达" else "高频离线",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 14.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        items(stripTools, key = { "home_recent_${it.id.key}" }) { tool ->
+                                            Surface(
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable { onOpenTool(tool) }
+                                                    .testTag("home_recent_${tool.id.key}"),
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .height(48.dp)
+                                                        .padding(horizontal = 12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = tool.icon,
+                                                        contentDescription = null,
+                                                        tint = tool.tintColor,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    Text(
+                                                        text = tool.title,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
+                    // 4 Offline Module Cards (max 2 badges + max 3 preview chips each)
                     item {
                         CategoryHubCard(
                             title = stringResource(R.string.section_efficiency),
-                            subtitle = "计算器+、番茄专注、待办清单、文本助手、图片压缩与长图拼接",
-                            countLabel = "${ToolboxCatalog.efficiencyTools.size} 项工具",
-                            previewChips = listOf("计算器+", "番茄专注", "待办清单", "文本助手", "长图拼接"),
+                            subtitle = "计算、专注、待办、文本与图片处理",
+                            badges = listOf("${ToolboxCatalog.efficiencyTools.size} 项", "离线"),
+                            previewChips = listOf("计算器+", "番茄专注", "待办清单"),
                             accentColor = BrandIndigo,
                             icon = Icons.Rounded.AutoAwesome,
                             onClick = { onOpenCategory(ToolCategory.EFFICIENCY) },
@@ -237,9 +328,9 @@ fun HomeScreen(
                     item {
                         CategoryHubCard(
                             title = stringResource(R.string.section_life),
-                            subtitle = "数日子、房贷比价、AA分账、水平仪、指南针、分贝仪与正念呼吸",
-                            countLabel = "${ToolboxCatalog.lifeTools.size} 项工具",
-                            previewChips = listOf("数日子", "房贷计算", "AA 分账", "水平仪", "正念呼吸"),
+                            subtitle = "纪念日、理财分账与日常传感器工具",
+                            badges = listOf("${ToolboxCatalog.lifeTools.size} 项", "离线"),
+                            previewChips = listOf("数日子", "房贷计算", "正念呼吸"),
                             accentColor = AccentRose,
                             icon = Icons.Rounded.Weekend,
                             onClick = { onOpenCategory(ToolCategory.LIFE) },
@@ -250,9 +341,9 @@ fun HomeScreen(
                     item {
                         CategoryHubCard(
                             title = stringResource(R.string.section_tools),
-                            subtitle = "计数器、二维码、大写金额、时间日期计算、随机密码与屏幕检测",
-                            countLabel = "${ToolboxCatalog.quickTools.size} 项便携工具",
-                            previewChips = listOf("二维码", "计数器", "随机密码", "大写金额", "摩斯手电"),
+                            subtitle = "二维码、计数、密码与时间日期换算",
+                            badges = listOf("${ToolboxCatalog.quickTools.size} 项", "离线"),
+                            previewChips = listOf("二维码", "计数器", "随机密码"),
                             accentColor = AccentOrange,
                             icon = Icons.Rounded.Build,
                             onClick = { onOpenCategory(ToolCategory.QUICK_TOOLS) },
@@ -262,16 +353,12 @@ fun HomeScreen(
 
                     item {
                         val playedGamesCount = ToolboxCatalog.gameTools.count { it.id.key in uiState.gameHighScores }
-                        val extraNote = if (playedGamesCount > 0) {
-                            " · 已创 $playedGamesCount 项纪录"
-                        } else {
-                            " · 本地自动存分"
-                        }
+                        val secondBadge = if (playedGamesCount > 0) "已创 $playedGamesCount 纪录" else "离线"
                         CategoryHubCard(
                             title = stringResource(R.string.section_games),
-                            subtitle = "纯离线零网手势街机与益智合集，随时开局畅玩$extraNote",
-                            countLabel = "${ToolboxCatalog.gameTools.size} 款小游戏",
-                            previewChips = listOf("袋鼠酷跑", "2048 合体", "贪吃蛇", "打砖块", "经典扫雷"),
+                            subtitle = "随时开局的街机与益智合集，自动存分",
+                            badges = listOf("${ToolboxCatalog.gameTools.size} 款", secondBadge),
+                            previewChips = listOf("袋鼠酷跑", "2048 合体", "经典扫雷"),
                             accentColor = AccentEmerald,
                             icon = Icons.Rounded.SportsEsports,
                             onClick = { onOpenCategory(ToolCategory.GAMES) },
@@ -377,7 +464,7 @@ fun HomeScreen(
                                     )
                                     Spacer(modifier = Modifier.size(4.dp))
                                     Text(
-                                        text = "试试搜索“袋鼠”、“水平仪”、“房贷”或“二维码”",
+                                        text = "试试搜索“计算”、“待办”、“水平仪”或“扫雷”",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -396,7 +483,7 @@ fun HomeScreen(
 private fun CategoryHubCard(
     title: String,
     subtitle: String,
-    countLabel: String,
+    badges: List<String>,
     previewChips: List<String>,
     accentColor: Color,
     icon: ImageVector,
@@ -406,10 +493,10 @@ private fun CategoryHubCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .testTag(testTag),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)),
         shadowElevation = 1.dp
@@ -425,17 +512,17 @@ private fun CategoryHubCard(
                         )
                     )
                 )
-                .padding(horizontal = 18.dp, vertical = 18.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(52.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .background(accentColor.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -443,50 +530,57 @@ private fun CategoryHubCard(
                             imageVector = icon,
                             contentDescription = null,
                             tint = accentColor,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(14.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(accentColor.copy(alpha = 0.14f))
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = countLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = accentColor
-                                )
+                            badges.take(2).forEachIndexed { idx, badge ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (idx == 0) accentColor.copy(alpha = 0.14f)
+                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)
+                                        )
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = badge,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (idx == 0) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = "进入$title",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
@@ -494,7 +588,7 @@ private fun CategoryHubCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    previewChips.forEach { label ->
+                    previewChips.take(3).forEach { label ->
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))

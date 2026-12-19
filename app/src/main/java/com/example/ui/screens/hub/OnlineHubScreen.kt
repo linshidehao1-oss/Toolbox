@@ -1,5 +1,6 @@
 package com.example.ui.screens.hub
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,17 +24,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +46,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,8 +64,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.model.ToolCategory
+import com.example.model.ToolId
 import com.example.model.ToolSpec
 import com.example.model.ToolboxCatalog
 import com.example.ui.components.EfficiencyToolRowItem
@@ -72,6 +77,7 @@ import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.AccentViolet
 import com.example.ui.theme.BrandIndigo
 import com.example.viewmodel.ToolboxUiState
+import com.linshidehao.toolbox.R
 
 @Composable
 fun OnlineHubScreen(
@@ -86,6 +92,23 @@ fun OnlineHubScreen(
     modifier: Modifier = Modifier
 ) {
     var onlineQuery by rememberSaveable { mutableStateOf("") }
+    var showSourceInfo by rememberSaveable { mutableStateOf(false) }
+
+    if (showSourceInfo) {
+        OnlineSourcesInfoScreen(
+            isOnline = isOnline,
+            hasCachedRates = hasCachedRates,
+            onBack = { showSourceInfo = false },
+            onRetryNetwork = onRefreshNetwork,
+            onGoOfflineHome = {
+                showSourceInfo = false
+                onGoOfflineHome()
+            },
+            modifier = modifier
+        )
+        return
+    }
+
     val query = onlineQuery.trim()
     val onlineTools = ToolboxCatalog.onlineTools
     val onlineCategories = listOf(
@@ -111,7 +134,7 @@ fun OnlineHubScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header mirroring HomeScreen
+                // Header
                 item {
                     Row(
                         modifier = Modifier
@@ -120,125 +143,116 @@ fun OnlineHubScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "${stringResource(R.string.app_name)} · 联网",
+                                text = stringResource(R.string.section_online),
                                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onBackground,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Box(
+                            Text(
+                                text = "${onlineTools.size} 项免密钥公共接口 · 不影响单机离线使用",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { showSourceInfo = true },
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("online_info_button")
                             ) {
-                                Text(
-                                    text = "${onlineTools.size} 项 · 4 分类",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                Icon(
+                                    imageVector = Icons.Outlined.Info,
+                                    contentDescription = "数据源与联网说明",
+                                    tint = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = if (isOnline) {
-                                    AccentEmerald.copy(alpha = 0.14f)
-                                } else {
-                                    AccentCoral.copy(alpha = 0.14f)
-                                }
+                            IconButton(
+                                onClick = onRefreshNetwork,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("online_refresh_status")
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isOnline) AccentEmerald else AccentCoral)
-                                    )
-                                    Text(
-                                        text = if (isOnline) "已联网" else "离线",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = if (isOnline) AccentEmerald else AccentCoral
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "刷新网络状态",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
                             }
-                        }
-                        IconButton(
-                            onClick = onRefreshNetwork,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("online_refresh_status")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "刷新网络状态",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
                         }
                     }
                 }
 
-                // Connectivity Banner
+                // Compact Status Strip
                 item {
+                    val statusText = when {
+                        isOnline -> "可用 · 已连接网络"
+                        hasCachedRates -> "暂时不可用 · 汇率可用缓存"
+                        else -> "需要联网 · 单机工具不受影响"
+                    }
+                    val statusColor = when {
+                        isOnline -> AccentEmerald
+                        hasCachedRates -> AccentAmber
+                        else -> AccentCoral
+                    }
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isOnline) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-                        } else {
-                            AccentAmber.copy(alpha = 0.14f)
-                        },
-                        border = BorderStroke(
-                            0.8.dp,
-                            if (isOnline) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                            else AccentAmber.copy(alpha = 0.45f)
-                        )
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("online_status_strip"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = statusColor.copy(alpha = 0.11f),
+                        border = BorderStroke(0.8.dp, statusColor.copy(alpha = 0.35f))
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = if (isOnline) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
-                                contentDescription = null,
-                                tint = if (isOnline) MaterialTheme.colorScheme.primary else AccentAmber,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (isOnline) {
-                                        "零密钥公共接口通道就绪 · 与单机模块彻底隔离"
-                                    } else {
-                                        "当前处于离线状态"
-                                    },
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(statusColor)
                                 )
                                 Text(
-                                    text = if (isOnline) {
-                                        "支持自由搜索与参数自定义，仅在主动查询时请求公开数据源"
-                                    } else {
-                                        if (hasCachedRates) "「实时汇率」可使用上次缓存牌价；「单机」全部 46 项工具可离线畅用"
-                                        else "「单机」内 46 项工具与小游戏无需网络，随时可用"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = statusText,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = statusColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            if (!isOnline) {
-                                TextButton(onClick = onGoOfflineHome) {
-                                    Text("去单机")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (!isOnline) {
+                                    TextButton(
+                                        onClick = onRefreshNetwork,
+                                        modifier = Modifier.testTag("online_retry_button")
+                                    ) {
+                                        Text("重试")
+                                    }
+                                    TextButton(
+                                        onClick = onGoOfflineHome,
+                                        modifier = Modifier.testTag("online_go_offline_button")
+                                    ) {
+                                        Text("去单机")
+                                    }
+                                } else {
+                                    TextButton(
+                                        onClick = { showSourceInfo = true },
+                                        modifier = Modifier.testTag("online_view_sources_button")
+                                    ) {
+                                        Text("数据源说明")
+                                    }
                                 }
                             }
                         }
@@ -252,7 +266,7 @@ fun OnlineHubScreen(
                         onValueChange = { onlineQuery = it },
                         placeholder = {
                             Text(
-                                text = "搜索联网工具（汇率、HTTP、SSL、天气、RSS、HN…）",
+                                text = "搜索联网工具",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         },
@@ -293,90 +307,65 @@ fun OnlineHubScreen(
 
                 if (query.isEmpty()) {
                     item {
-                        Text(
-                            text = "四大免密钥公共接口模块 · 按需联网（进入分类后长按卡片可收藏）",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 2.dp)
-                        )
-                    }
+                        val lifeStatus = when {
+                            isOnline -> "可用" to AccentEmerald
+                            hasCachedRates -> "部分缓存" to AccentAmber
+                            else -> "需要联网" to AccentCoral
+                        }
+                        val netStatus = if (isOnline) "可用" to AccentEmerald else "需要联网" to AccentCoral
 
-                    item {
-                        OnlineCategoryHubCard(
-                            title = stringResource(R.string.section_online_net),
-                            subtitle = "网络测速诊断、DoH/WHOIS、短链展开、HTTP 接口调试台与 SSL 证书体检",
-                            countLabel = "${ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_NET).size} 项工具",
-                            previewChips = listOf("网络测速", "DNS/WHOIS", "短链展开", "HTTP调试", "SSL体检"),
-                            accentColor = BrandIndigo,
-                            icon = Icons.Rounded.Lan,
-                            onClick = { onOpenCategory(ToolCategory.ONLINE_NET) },
-                            testTag = "category_card_online_net"
-                        )
-                    }
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OnlineCategoryHubCard(
+                                title = stringResource(R.string.section_online_net),
+                                subtitle = "测速诊断、DoH/WHOIS、短链、HTTP 与 SSL",
+                                countLabel = "${ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_NET).size} 项",
+                                statusLabel = netStatus.first,
+                                statusColor = netStatus.second,
+                                previewChips = listOf("网络测速", "HTTP调试", "SSL体检"),
+                                accentColor = BrandIndigo,
+                                icon = Icons.Rounded.Lan,
+                                onClick = { onOpenCategory(ToolCategory.ONLINE_NET) },
+                                testTag = "category_card_online_net"
+                            )
 
-                    item {
-                        OnlineCategoryHubCard(
-                            title = stringResource(R.string.section_online_life),
-                            subtitle = "全币种汇率走势、全球天气趋势与收藏、国际节假日、食品营养码与国家百科",
-                            countLabel = "${ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_FINANCE_LIFE).size} 项工具",
-                            previewChips = listOf("实时汇率", "全球天气", "节假日时区", "食品营养码", "国家百科"),
-                            accentColor = AccentEmerald,
-                            icon = Icons.Rounded.WbSunny,
-                            onClick = { onOpenCategory(ToolCategory.ONLINE_FINANCE_LIFE) },
-                            testTag = "category_card_online_life"
-                        )
-                    }
+                            OnlineCategoryHubCard(
+                                title = stringResource(R.string.section_online_life),
+                                subtitle = "汇率走势、全球天气、节假日与食品条码",
+                                countLabel = "${ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_FINANCE_LIFE).size} 项",
+                                statusLabel = lifeStatus.first,
+                                statusColor = lifeStatus.second,
+                                previewChips = listOf("实时汇率", "全球天气", "食品营养码"),
+                                accentColor = AccentEmerald,
+                                icon = Icons.Rounded.WbSunny,
+                                onClick = { onOpenCategory(ToolCategory.ONLINE_FINANCE_LIFE) },
+                                testTag = "category_card_online_life"
+                            )
 
-                    item {
-                        OnlineCategoryHubCard(
-                            title = stringResource(R.string.section_online_knowledge),
-                            subtitle = "多语语音翻译百科、一言历史语音播报、图书/arXiv文献、RSS订阅与音乐试听",
-                            countLabel = "${ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_KNOWLEDGE).size} 项工具",
-                            previewChips = listOf("语音翻译", "一言历史", "图书arXiv", "RSS订阅", "音乐试听"),
-                            accentColor = AccentViolet,
-                            icon = Icons.AutoMirrored.Rounded.MenuBook,
-                            onClick = { onOpenCategory(ToolCategory.ONLINE_KNOWLEDGE) },
-                            testTag = "category_card_online_knowledge"
-                        )
-                    }
+                            OnlineCategoryHubCard(
+                                title = stringResource(R.string.section_online_knowledge),
+                                subtitle = "翻译百科、一言历史、文献、RSS 与音频",
+                                countLabel = "${ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_KNOWLEDGE).size} 项",
+                                statusLabel = netStatus.first,
+                                statusColor = netStatus.second,
+                                previewChips = listOf("语音翻译", "RSS订阅", "音频播放器"),
+                                accentColor = AccentViolet,
+                                icon = Icons.AutoMirrored.Rounded.MenuBook,
+                                onClick = { onOpenCategory(ToolCategory.ONLINE_KNOWLEDGE) },
+                                testTag = "category_card_online_knowledge"
+                            )
 
-                    item {
-                        OnlineCategoryHubCard(
-                            title = stringResource(R.string.section_online_explore),
-                            subtitle = "GitHub雷达、包版本与OSV漏洞检测、USGS地震速报、Hacker News与空间站追踪",
-                            countLabel = "${ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_EXPLORE).size} 项工具",
-                            previewChips = listOf("GitHub雷达", "包与CVE", "地震速报", "HN热榜", "航天ISS"),
-                            accentColor = AccentOrange,
-                            icon = Icons.Rounded.Explore,
-                            onClick = { onOpenCategory(ToolCategory.ONLINE_EXPLORE) },
-                            testTag = "category_card_online_explore"
-                        )
-                    }
-
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Public,
-                                    contentDescription = null,
-                                    tint = AccentCyan,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "免密钥开放接口：Open ER · Frankfurter · DoH/RDAP · Open-Meteo · OpenFoodFacts · RESTCountries · arXiv · OSV.dev · iTunes · HackerNews · WhereTheISSAt · SpaceDevs · USGS",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            OnlineCategoryHubCard(
+                                title = stringResource(R.string.section_online_explore),
+                                subtitle = "GitHub、漏洞检索、地震速报与科技热榜",
+                                countLabel = "${ToolboxCatalog.toolsForCategory(ToolCategory.ONLINE_EXPLORE).size} 项",
+                                statusLabel = netStatus.first,
+                                statusColor = netStatus.second,
+                                previewChips = listOf("HN热榜", "GitHub雷达", "地震速报"),
+                                accentColor = AccentOrange,
+                                icon = Icons.Rounded.Explore,
+                                onClick = { onOpenCategory(ToolCategory.ONLINE_EXPLORE) },
+                                testTag = "category_card_online_explore"
+                            )
                         }
                     }
                 } else {
@@ -401,14 +390,29 @@ fun OnlineHubScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     rows[rowIdx].forEach { tool ->
-                                        EfficiencyToolRowItem(
-                                            tool = tool,
-                                            isFavorite = tool.id.key in uiState.favoriteKeys,
-                                            hapticEnabled = uiState.hapticEnabled,
-                                            onClick = { onOpenTool(tool) },
-                                            onLongClick = { onToggleFavorite(tool) },
-                                            modifier = Modifier.weight(1f)
-                                        )
+                                        val toolStatus = when {
+                                            isOnline -> "可用" to AccentEmerald
+                                            tool.id == ToolId.ONLINE_CURRENCY && hasCachedRates -> "有缓存" to AccentAmber
+                                            else -> "需要联网" to AccentCoral
+                                        }
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            EfficiencyToolRowItem(
+                                                tool = tool,
+                                                isFavorite = tool.id.key in uiState.favoriteKeys,
+                                                hapticEnabled = uiState.hapticEnabled,
+                                                onClick = { onOpenTool(tool) },
+                                                onLongClick = { onToggleFavorite(tool) }
+                                            )
+                                            Text(
+                                                text = toolStatus.first,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = toolStatus.second,
+                                                modifier = Modifier.padding(start = 6.dp)
+                                            )
+                                        }
                                     }
                                     repeat(searchColumns - rows[rowIdx].size) {
                                         Spacer(modifier = Modifier.weight(1f))
@@ -445,12 +449,187 @@ fun OnlineHubScreen(
                                     )
                                     Spacer(modifier = Modifier.size(4.dp))
                                     Text(
-                                        text = "试试搜索“汇率”、“DNS”、“天气”、“GitHub”或“地震”",
+                                        text = "试试搜索“汇率”、“天气”、“RSS”或“热榜”",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OnlineSourcesInfoScreen(
+    isOnline: Boolean,
+    hasCachedRates: Boolean,
+    onBack: () -> Unit,
+    onRetryNetwork: () -> Unit,
+    onGoOfflineHome: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler(onBack = onBack)
+
+    val sources = listOf(
+        "网络与极客" to "ipwho.is · api.ip.sb · Cloudflare / Google DoH · RDAP",
+        "天气与生活" to "Open ER · Frankfurter · Open-Meteo · Nager.Date · Open Food Facts · REST Countries",
+        "阅读与百科" to "MyMemory / LibreTranslate · Wikipedia · Hitokoto · OpenLibrary · Crossref · arXiv · Radio Browser · iTunes",
+        "开源与探索" to "GitHub Public API · npm / PyPI / Maven · OSV.dev · USGS GeoJSON · Hacker News · WhereTheISSAt · SpaceDevs"
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        CenterAlignedTopAppBar(
+            title = { Text("数据源与联网说明") },
+            navigationIcon = {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("online_info_back_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.cd_back)
+                    )
+                }
+            },
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background
+            )
+        )
+
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 720.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shield,
+                                    contentDescription = null,
+                                    tint = AccentCyan
+                                )
+                                Text(
+                                    text = "离线隔离与隐私原则",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                )
+                            }
+                            Text(
+                                text = "「单机」页全部 46 项工具与小游戏全程零网络依赖；「联网」页仅在您主动点击查询时请求公开免密钥接口，不内置广告或统计追踪 SDK。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = if (isOnline) "当前状态：已联网，所有免密钥接口可用。"
+                                else if (hasCachedRates) "当前状态：离线，实时汇率可查看上次缓存牌价，其余联网工具需恢复网络后重试。"
+                                else "当前状态：离线，联网工具暂时不可用，您可以随时切回「单机」继续使用。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isOnline) AccentEmerald else AccentAmber
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = onRetryNetwork) {
+                                    Text("重新检测网络")
+                                }
+                                TextButton(onClick = onGoOfflineHome) {
+                                    Text("返回单机模块")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Public,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "免密钥开放数据源",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                )
+                            }
+                            sources.forEach { (group, list) ->
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = group,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = list,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "状态标识说明",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                text = "• 可用：当前网络就绪，可直接发起查询。\n• 需要联网：当前无可用网络，单机工具仍可照常使用。\n• 暂时不可用 / 部分缓存：接口超时或限流时可点击重试，汇率等支持离线缓存查看。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -465,6 +644,8 @@ private fun OnlineCategoryHubCard(
     title: String,
     subtitle: String,
     countLabel: String,
+    statusLabel: String,
+    statusColor: Color,
     previewChips: List<String>,
     accentColor: Color,
     icon: ImageVector,
@@ -474,10 +655,10 @@ private fun OnlineCategoryHubCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .testTag(testTag),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)),
         shadowElevation = 1.dp
@@ -493,17 +674,17 @@ private fun OnlineCategoryHubCard(
                         )
                     )
                 )
-                .padding(horizontal = 18.dp, vertical = 18.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(52.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .background(accentColor.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -511,14 +692,14 @@ private fun OnlineCategoryHubCard(
                             imageVector = icon,
                             contentDescription = null,
                             tint = accentColor,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(14.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = title,
@@ -532,7 +713,7 @@ private fun OnlineCategoryHubCard(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(accentColor.copy(alpha = 0.14f))
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = countLabel,
@@ -540,22 +721,34 @@ private fun OnlineCategoryHubCard(
                                     color = accentColor
                                 )
                             }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(statusColor.copy(alpha = 0.14f))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = statusLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = statusColor
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = "进入$title",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
@@ -563,7 +756,7 @@ private fun OnlineCategoryHubCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    previewChips.forEach { label ->
+                    previewChips.take(3).forEach { label ->
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))

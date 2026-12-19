@@ -70,7 +70,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.R
+import com.linshidehao.toolbox.R
 import com.example.data.local.DayEventEntity
 import com.example.ui.components.ToolTopAppBar
 import com.example.ui.theme.AccentAmber

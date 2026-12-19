@@ -21,6 +21,7 @@ import com.example.data.local.ToolboxDatabase
 import com.example.model.ToolSpec
 import com.example.model.ToolboxCatalog
 import com.example.network.ExchangeRateSnapshot
+import com.example.network.HnStoryItem
 import com.example.network.NetworkMonitor
 import com.example.network.OnlineAudioParsers
 import com.example.network.OnlineAudioRepository
@@ -51,6 +52,7 @@ import kotlinx.coroutines.launch
 data class ToolboxUiState(
     val searchQuery: String = "",
     val favoriteKeys: Set<String> = emptySet(),
+    val favoriteOrder: List<String> = emptyList(),
     val recentKeys: List<String> = emptyList(),
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
@@ -58,7 +60,12 @@ data class ToolboxUiState(
     val gameHighScores: Map<String, Int> = emptyMap()
 ) {
     val favoriteTools: List<ToolSpec>
-        get() = ToolboxCatalog.allTools.filter { it.id.key in favoriteKeys }
+        get() {
+            val allFavs = ToolboxCatalog.allTools.filter { it.id.key in favoriteKeys }
+            if (favoriteOrder.isEmpty()) return allFavs
+            val orderIndex = favoriteOrder.withIndex().associate { (idx, key) -> key to idx }
+            return allFavs.sortedBy { orderIndex[it.id.key] ?: Int.MAX_VALUE }
+        }
 
     val recentTools: List<ToolSpec>
         get() = recentKeys.mapNotNull { ToolboxCatalog.findByKey(it) }
@@ -193,9 +200,27 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
         super.onCleared()
     }
 
+    val hnBookmarks: StateFlow<List<HnStoryItem>> =
+        prefsRepository.hnBookmarksJson
+            .map { OnlinePhase2Parsers.decodeHnBookmarks(it) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList()
+            )
+
+    val hnReadIds: StateFlow<Set<Long>> =
+        prefsRepository.hnReadIds
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptySet()
+            )
+
     val uiState: StateFlow<ToolboxUiState> = combine(
         searchQueryFlow,
         prefsRepository.favoriteToolIds,
+        prefsRepository.favoriteToolOrder,
         prefsRepository.recentToolIds,
         prefsRepository.themeMode,
         prefsRepository.dynamicColor,
@@ -206,11 +231,12 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
         ToolboxUiState(
             searchQuery = values[0] as String,
             favoriteKeys = values[1] as Set<String>,
-            recentKeys = values[2] as List<String>,
-            themeMode = values[3] as ThemeMode,
-            dynamicColor = values[4] as Boolean,
-            hapticEnabled = values[5] as Boolean,
-            gameHighScores = values[6] as Map<String, Int>
+            favoriteOrder = values[2] as List<String>,
+            recentKeys = values[3] as List<String>,
+            themeMode = values[4] as ThemeMode,
+            dynamicColor = values[5] as Boolean,
+            hapticEnabled = values[6] as Boolean,
+            gameHighScores = values[7] as Map<String, Int>
         )
     }.stateIn(
         scope = viewModelScope,
@@ -272,6 +298,30 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
 
     fun toggleFavorite(toolKey: String) {
         viewModelScope.launch { prefsRepository.toggleFavorite(toolKey) }
+    }
+
+    fun pinFavoriteToTop(toolKey: String) {
+        viewModelScope.launch { prefsRepository.pinFavoriteToTop(toolKey) }
+    }
+
+    fun moveFavorite(toolKey: String, delta: Int) {
+        viewModelScope.launch { prefsRepository.moveFavorite(toolKey, delta) }
+    }
+
+    fun toggleHnBookmark(story: HnStoryItem) {
+        viewModelScope.launch {
+            val current = hnBookmarks.value
+            val updated = if (current.any { it.id == story.id }) {
+                current.filterNot { it.id == story.id }
+            } else {
+                (listOf(story) + current).take(100)
+            }
+            prefsRepository.saveHnBookmarksJson(OnlinePhase2Parsers.encodeHnBookmarks(updated))
+        }
+    }
+
+    fun markHnRead(storyId: Long) {
+        viewModelScope.launch { prefsRepository.markHnStoryRead(storyId) }
     }
 
     fun onToolOpened(toolKey: String) {

@@ -669,4 +669,55 @@ class ToolboxLogicTest {
         assertEquals("CN", OnlinePhase2Parsers.filterCountries(parsedList, "cn").first().code)
         assertEquals(2, OnlinePhase2Parsers.filterCountries(parsedList, "").size)
     }
+
+    @Test
+    fun hackerNewsEnhancementsAndLinksTest() {
+        assertEquals("github.com", OnlinePhase2Parsers.extractStoryDomain("https://www.github.com/linshidehao/LightToolbox"))
+        assertEquals(null, OnlinePhase2Parsers.extractStoryDomain(null))
+        assertEquals(null, OnlinePhase2Parsers.extractStoryDomain("   "))
+
+        val now = 1_700_000_000L
+        assertEquals("刚刚", OnlinePhase2Parsers.formatRelativeTimeZh(now - 30, now))
+        assertEquals("5 分钟前", OnlinePhase2Parsers.formatRelativeTimeZh(now - 300, now))
+        assertEquals("3 小时前", OnlinePhase2Parsers.formatRelativeTimeZh(now - 10_800, now))
+        assertEquals("2 天前", OnlinePhase2Parsers.formatRelativeTimeZh(now - 172_800, now))
+
+        val comment = OnlinePhase2Parsers.parseHnCommentJson(
+            """{"id":42,"by":"alice","text":"Great <b>post</b>!","time":1700000000,"kids":[101,102]}"""
+        )!!
+        assertEquals(listOf(101L, 102L), comment.kids)
+        assertTrue(!comment.text.contains("<b>") && comment.text.contains("Great") && comment.text.contains("post"))
+
+        val stories = listOf(
+            com.example.network.HnStoryItem(
+                id = 999L,
+                title = "LightToolbox v0.0.1.rc.02",
+                url = "https://github.com/linshidehao/LightToolbox",
+                by = "dev",
+                score = 128,
+                descendants = 24,
+                timeSec = now - 600,
+                text = "Offline-first Android toolbox",
+                kids = listOf(42L)
+            )
+        )
+        val encoded = OnlinePhase2Parsers.encodeHnBookmarks(stories)
+        val decoded = OnlinePhase2Parsers.decodeHnBookmarks(encoded)
+        assertEquals(1, decoded.size)
+        assertEquals(999L, decoded.first().id)
+        assertEquals("LightToolbox v0.0.1.rc.02", decoded.first().title)
+        assertEquals(listOf(42L), decoded.first().kids)
+
+        assertEquals("com.linshidehao.toolbox.extra.TOOL_KEY", com.example.util.ToolboxLinks.EXTRA_TOOL_KEY)
+        assertEquals("com.linshidehao.toolbox.extra.AUTO_ACTION", com.example.util.ToolboxLinks.EXTRA_AUTO_ACTION)
+        val deepParsed = com.example.util.ToolboxLinks.parseToolKeyAndAction(
+            extraToolKey = null,
+            extraAction = "start_pomodoro",
+            dataScheme = "lighttoolbox",
+            dataHost = "tool",
+            dataLastSegment = "pomodoro"
+        )
+        assertEquals("pomodoro" to "start_pomodoro", deepParsed)
+    }
 }
+

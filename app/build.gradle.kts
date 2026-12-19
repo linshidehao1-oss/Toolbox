@@ -10,15 +10,15 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "com.linshidehao.toolbox"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.toolbox.qkxwzm"
+    applicationId = "com.linshidehao.toolbox"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "0.0.1.rc.01"
+    versionCode = 2
+    versionName = "0.0.1.rc.02"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
