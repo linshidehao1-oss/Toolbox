@@ -352,60 +352,111 @@ object OnlinePhase2Parsers {
         )
     }
 
-    fun parseRestCountriesJson(body: String): List<CountryWikiInfo> = runCatching {
-        json.parseToJsonElement(body).jsonArray.mapNotNull { el ->
-            val obj = el.jsonObject
-            val nameObj = obj["name"]?.jsonObject ?: return@mapNotNull null
-            val common = nameObj["common"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val zhName = obj["translations"]?.jsonObject?.get("zho")?.jsonObject
-                ?.get("common")?.jsonPrimitive?.contentOrNull
-            val code = obj["cca2"]?.jsonPrimitive?.contentOrNull ?: "-"
-            val flag = obj["flag"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val capital = obj["capital"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull ?: "-"
-            val region = listOfNotNull(
-                obj["region"]?.jsonPrimitive?.contentOrNull,
-                obj["subregion"]?.jsonPrimitive?.contentOrNull
-            ).joinToString(" · ").ifBlank { "-" }
-            val population = obj["population"]?.jsonPrimitive?.longOrNull ?: 0L
-            val area = obj["area"]?.jsonPrimitive?.doubleOrNull ?: 0.0
-            val idd = obj["idd"]?.jsonObject
-            val rootDial = idd?.get("root")?.jsonPrimitive?.contentOrNull.orEmpty()
-            val suffix = idd?.get("suffixes")?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull.orEmpty()
-            val calling = (rootDial + suffix).ifBlank { "-" }
-            val currencies = obj["currencies"]?.jsonObject?.entries?.joinToString("、") { (cCode, info) ->
-                val cName = info.jsonObject["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                if (cName.isBlank()) cCode else "$cCode ($cName)"
-            }.orEmpty().ifBlank { "-" }
-            val languages = obj["languages"]?.jsonObject?.values
-                ?.mapNotNull { it.jsonPrimitive.contentOrNull }
-                ?.joinToString("、")
-                .orEmpty()
-                .ifBlank { "-" }
-            val timezones = obj["timezones"]?.jsonArray
-                ?.mapNotNull { it.jsonPrimitive.contentOrNull }
-                .orEmpty()
-            val driving = when (obj["car"]?.jsonObject?.get("side")?.jsonPrimitive?.contentOrNull) {
-                "left" -> "靠左行驶"
-                "right" -> "靠右行驶"
-                else -> "-"
-            }
-            CountryWikiInfo(
-                code = code,
-                commonName = common,
-                zhName = zhName,
-                flagEmoji = flag,
-                capital = capital,
-                region = region,
-                population = population,
-                areaKm2 = area,
-                callingCode = calling,
-                currencies = currencies,
-                languages = languages,
-                timezones = timezones,
-                drivingSide = driving
-            )
+    fun parseRestCountriesJsonResult(body: String): Result<List<CountryWikiInfo>> {
+        val trimmed = body.trim()
+        if (trimmed.isEmpty()) {
+            return Result.failure(IllegalStateException("国家百科接口返回空内容"))
         }
-    }.getOrDefault(emptyList())
+        return runCatching {
+            val root = json.parseToJsonElement(trimmed)
+            if (root !is kotlinx.serialization.json.JsonArray) {
+                val msg = (root as? kotlinx.serialization.json.JsonObject)
+                    ?.get("message")?.jsonPrimitive?.contentOrNull
+                throw IllegalStateException(
+                    if (!msg.isNullOrBlank()) "接口返回异常：$msg"
+                    else "国家百科接口返回格式异常"
+                )
+            }
+            root.mapNotNull { el ->
+                val obj = el.jsonObject
+                val nameObj = obj["name"]?.jsonObject ?: return@mapNotNull null
+                val common = nameObj["common"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val zhName = obj["translations"]?.jsonObject?.get("zho")?.jsonObject
+                    ?.get("common")?.jsonPrimitive?.contentOrNull
+                val code = obj["cca2"]?.jsonPrimitive?.contentOrNull ?: "-"
+                val flag = obj["flag"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val capitalEl = obj["capital"]
+                val capital = when (capitalEl) {
+                    is kotlinx.serialization.json.JsonArray ->
+                        capitalEl.firstOrNull()?.jsonPrimitive?.contentOrNull
+                    is kotlinx.serialization.json.JsonPrimitive ->
+                        capitalEl.contentOrNull
+                    else -> null
+                }?.takeIf { it.isNotBlank() } ?: "-"
+                val region = listOfNotNull(
+                    obj["region"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+                    obj["subregion"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ).joinToString(" · ").ifBlank { "-" }
+                val population = obj["population"]?.jsonPrimitive?.longOrNull ?: 0L
+                val area = obj["area"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                val idd = obj["idd"]?.jsonObject
+                val rootDial = idd?.get("root")?.jsonPrimitive?.contentOrNull.orEmpty()
+                val suffix = idd?.get("suffixes")?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull.orEmpty()
+                val calling = (rootDial + suffix).ifBlank { "-" }
+                val currencies = obj["currencies"]?.jsonObject?.entries?.joinToString("、") { (cCode, info) ->
+                    val cName = info.jsonObject["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    if (cName.isBlank()) cCode else "$cCode ($cName)"
+                }.orEmpty().ifBlank { "-" }
+                val languages = obj["languages"]?.jsonObject?.values
+                    ?.mapNotNull { it.jsonPrimitive.contentOrNull }
+                    ?.joinToString("、")
+                    .orEmpty()
+                    .ifBlank { "-" }
+                val timezones = obj["timezones"]?.jsonArray
+                    ?.mapNotNull { it.jsonPrimitive.contentOrNull }
+                    .orEmpty()
+                val driving = when (obj["car"]?.jsonObject?.get("side")?.jsonPrimitive?.contentOrNull) {
+                    "left" -> "靠左行驶"
+                    "right" -> "靠右行驶"
+                    else -> "-"
+                }
+                CountryWikiInfo(
+                    code = code,
+                    commonName = common,
+                    zhName = zhName,
+                    flagEmoji = flag,
+                    capital = capital,
+                    region = region,
+                    population = population,
+                    areaKm2 = area,
+                    callingCode = calling,
+                    currencies = currencies,
+                    languages = languages,
+                    timezones = timezones,
+                    drivingSide = driving
+                )
+            }
+        }
+    }
+
+    fun parseRestCountriesJson(body: String): List<CountryWikiInfo> =
+        parseRestCountriesJsonResult(body).getOrDefault(emptyList())
+
+    fun filterCountries(all: List<CountryWikiInfo>, query: String): List<CountryWikiInfo> {
+        val clean = query.trim()
+        if (clean.isEmpty()) {
+            return all.sortedWith(
+                compareByDescending<CountryWikiInfo> { it.population }
+                    .thenByDescending { it.areaKm2 }
+            ).take(40)
+        }
+        val lower = clean.lowercase()
+        return all.filter { c ->
+            c.code.equals(clean, ignoreCase = true) ||
+                c.commonName.lowercase().contains(lower) ||
+                (c.zhName?.lowercase()?.contains(lower) == true) ||
+                c.capital.lowercase().contains(lower) ||
+                c.region.lowercase().contains(lower)
+        }.sortedWith(
+            compareByDescending<CountryWikiInfo> {
+                it.code.equals(clean, ignoreCase = true) ||
+                    it.commonName.equals(clean, ignoreCase = true) ||
+                    it.zhName.equals(clean, ignoreCase = true)
+            }
+                .thenByDescending { it.population }
+                .thenByDescending { it.areaKm2 }
+        ).take(40)
+    }
 
     fun parseRssOrAtomXml(xml: String): List<RssArticleItem> {
         val doc = parseSecureXmlDocument(xml) ?: return emptyList()

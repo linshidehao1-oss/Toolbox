@@ -118,7 +118,7 @@ fun OnlineCountryInfoScreen(
                 item {
                     OnlineStatusStrip(
                         isOnline = isOnline,
-                        statusSubtitle = "免密钥查询 REST Countries 全球 250+ 国家/地区首都、电话区号、货币与驾驶习惯",
+                        statusSubtitle = "免密钥多源查询全球 250+ 国家/地区（优先 jsDelivr 镜像，自动兜底 REST Countries）",
                         onRefresh = { onRefreshConnectivity() }
                     )
                 }
@@ -147,12 +147,12 @@ fun OnlineCountryInfoScreen(
 
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(
-                                    "中国" to "China",
-                                    "日本" to "Japan",
-                                    "新加坡" to "Singapore",
-                                    "美国" to "United States",
-                                    "英国" to "United Kingdom",
-                                    "德国" to "Germany",
+                                    "中国" to "中国",
+                                    "日本" to "日本",
+                                    "新加坡" to "新加坡",
+                                    "美国" to "美国",
+                                    "英国" to "英国",
+                                    "德国" to "德国",
                                     "全部Top40" to ""
                                 ).forEach { (label, value) ->
                                     AssistChip(
@@ -236,10 +236,17 @@ fun OnlineCountryInfoScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Text(
-                                text = "人口 ${nf.format(c.population)} · 面积 ${nf.format(c.areaKm2.toLong())} km²",
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                            val statsLine = buildList {
+                                if (c.population > 0L) add("人口 ${nf.format(c.population)}")
+                                if (c.areaKm2 > 0.0) add("面积 ${nf.format(c.areaKm2.toLong())} km²")
+                                if (c.drivingSide != "-") add(c.drivingSide)
+                            }.joinToString(" · ")
+                            if (statsLine.isNotEmpty()) {
+                                Text(
+                                    text = statsLine,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                             Text("货币：${c.currencies}", style = MaterialTheme.typography.bodySmall)
                             Text("官方语言：${c.languages}", style = MaterialTheme.typography.bodySmall)
                             if (c.timezones.isNotEmpty()) {

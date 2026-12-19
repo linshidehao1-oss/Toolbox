@@ -654,5 +654,19 @@ class ToolboxLogicTest {
 
         val repo = OnlinePhase2Repository(OnlineToolkitRepository())
         assertTrue(repo.restCountriesFieldsQuery.split(",").size <= 10)
+
+        // Strict country parser rejects JSON error objects instead of returning emptyList
+        assertTrue(OnlinePhase2Parsers.parseRestCountriesJsonResult("""{"status":400,"message":"Bad Request"}""").isFailure)
+        assertTrue(OnlinePhase2Parsers.parseRestCountriesJsonResult("").isFailure)
+        val parsedList = OnlinePhase2Parsers.parseRestCountriesJsonResult(
+            """[
+                {"name":{"common":"China"},"translations":{"zho":{"common":"中国"}},"cca2":"CN","flag":"🇨🇳","capital":["Beijing"],"region":"Asia","area":9706961.0},
+                {"name":{"common":"Japan"},"translations":{"zho":{"common":"日本"}},"cca2":"JP","flag":"🇯🇵","capital":["Tokyo"],"region":"Asia","area":377930.0}
+            ]"""
+        ).getOrThrow()
+        assertEquals("CN", OnlinePhase2Parsers.filterCountries(parsedList, "中国").first().code)
+        assertEquals("JP", OnlinePhase2Parsers.filterCountries(parsedList, "tokyo").first().code)
+        assertEquals("CN", OnlinePhase2Parsers.filterCountries(parsedList, "cn").first().code)
+        assertEquals(2, OnlinePhase2Parsers.filterCountries(parsedList, "").size)
     }
 }

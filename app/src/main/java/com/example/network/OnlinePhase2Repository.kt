@@ -287,14 +287,71 @@ class OnlinePhase2Repository(
     internal val restCountriesFieldsQuery =
         "name,cca2,flag,capital,region,population,area,idd,currencies,languages"
 
+    @Volatile
+    private var cachedAllCountries: List<CountryWikiInfo>? = null
+
+    private val countriesClient by lazy {
+        baseRepo.client.newBuilder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    private fun fetchCountriesBody(url: String): Result<String> {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", baseRepo.defaultUserAgent)
+            .header("Accept", "application/json")
+            .build()
+        return runCatching {
+            countriesClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("HTTP ${resp.code}")
+                }
+                resp.body?.string() ?: throw IllegalStateException("返回内容为空")
+            }
+        }
+    }
+
     suspend fun searchCountries(query: String): Result<List<CountryWikiInfo>> = withContext(Dispatchers.IO) {
         val clean = query.trim()
-        val hasCjk = clean.any { ch -> Character.UnicodeScript.of(ch.code) == Character.UnicodeScript.HAN }
-        val candidates = if (clean.isBlank()) {
-            listOf("https://restcountries.com/v3.1/all?fields=$restCountriesFieldsQuery")
-        } else {
+
+        // Serve immediately from in-memory cache if full dataset already loaded
+        cachedAllCountries?.takeIf { it.isNotEmpty() }?.let { cached ->
+            return@withContext Result.success(OnlinePhase2Parsers.filterCountries(cached, clean))
+        }
+
+        // 1. Try full open-source country datasets (includes Chinese translations, driving side, area, dialing codes)
+        val fullDatasetUrls = listOf(
+            "https://cdn.jsdelivr.net/gh/mledoze/countries@master/countries.json",
+            "https://raw.githubusercontent.com/mledoze/countries/master/countries.json",
+            "https://restcountries.com/v3.1/all?fields=$restCountriesFieldsQuery"
+        )
+        var lastError: Throwable? = null
+        for (url in fullDatasetUrls) {
+            val res = fetchCountriesBody(url)
+            if (res.isSuccess) {
+                val parsedRes = OnlinePhase2Parsers.parseRestCountriesJsonResult(res.getOrThrow())
+                if (parsedRes.isSuccess) {
+                    val list = parsedRes.getOrThrow()
+                    if (list.isNotEmpty()) {
+                        cachedAllCountries = list
+                        return@withContext Result.success(OnlinePhase2Parsers.filterCountries(list, clean))
+                    }
+                } else {
+                    lastError = parsedRes.exceptionOrNull()
+                }
+            } else {
+                lastError = res.exceptionOrNull()
+            }
+        }
+
+        // 2. If user entered a specific keyword, also try targeted REST Countries search endpoints
+        if (clean.isNotBlank()) {
+            val hasCjk = clean.any { ch -> Character.UnicodeScript.of(ch.code) == Character.UnicodeScript.HAN }
             val enc = URLEncoder.encode(clean, "UTF-8").replace("+", "%20")
-            if (hasCjk) {
+            val candidates = if (hasCjk) {
                 listOf(
                     "https://restcountries.com/v3.1/translation/$enc?fields=$restCountriesFieldsQuery",
                     "https://restcountries.com/v3.1/name/$enc?fields=$restCountriesFieldsQuery"
@@ -305,25 +362,28 @@ class OnlinePhase2Repository(
                     "https://restcountries.com/v3.1/translation/$enc?fields=$restCountriesFieldsQuery"
                 )
             }
-        }
-        var lastError: Throwable? = null
-        for (url in candidates) {
-            val res = baseRepo.getString(url)
-            if (res.isSuccess) {
-                val body = res.getOrThrow()
-                val parsed = OnlinePhase2Parsers.parseRestCountriesJson(body)
-                if (parsed.isNotEmpty()) {
-                    return@withContext Result.success(parsed.sortedByDescending { it.population }.take(40))
+            for (url in candidates) {
+                val res = fetchCountriesBody(url)
+                if (res.isSuccess) {
+                    val parsedRes = OnlinePhase2Parsers.parseRestCountriesJsonResult(res.getOrThrow())
+                    if (parsedRes.isSuccess) {
+                        val list = parsedRes.getOrThrow()
+                        if (list.isNotEmpty()) {
+                            return@withContext Result.success(OnlinePhase2Parsers.filterCountries(list, clean))
+                        }
+                    } else {
+                        lastError = parsedRes.exceptionOrNull()
+                    }
+                } else {
+                    lastError = res.exceptionOrNull()
                 }
-            } else {
-                lastError = res.exceptionOrNull()
             }
         }
-        if (lastError != null && !lastError.message.orEmpty().contains("HTTP 404")) {
-            Result.failure(lastError)
-        } else {
-            Result.success(emptyList())
-        }
+
+        val errDetail = lastError?.message ?: "连接失败"
+        Result.failure(
+            IllegalStateException("国家百科数据源连接失败（$errDetail）。请检查网络或代理设置后重试")
+        )
     }
 
     suspend fun fetchRssFeed(rawUrl: String): Result<List<RssArticleItem>> = withContext(Dispatchers.IO) {
