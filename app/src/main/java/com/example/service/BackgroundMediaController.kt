@@ -1,15 +1,26 @@
 package com.example.service
 
 import android.content.Context
-import android.media.AudioAttributes
+import android.media.AudioAttributes as PlatformAudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.media.MediaPlayer
-import android.media.PlaybackParams
+import android.net.Uri
 import android.os.Build
-import android.os.PowerManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.example.network.OnlineAudioParsers
 import com.example.network.SafeUrlValidator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,12 +104,17 @@ object BackgroundMediaController {
     private var tts: TextToSpeech? = null
     private var ttsReady: Boolean = false
     private var pendingSpeak: (() -> Unit)? = null
-    private var mediaPlayer: MediaPlayer? = null
-    private var prepared: Boolean = false
 
+    @Volatile
+    var preferredTtsVoiceName: String = ""
+
+    private var exoPlayer: ExoPlayer? = null
     private var progressJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var sessionToken: Long = 0L
+    private var currentIsLive: Boolean = false
+    private var activeFallbackUrl: String? = null
+    private var onActiveNotice: ((String) -> Unit)? = null
 
     private var audioFocusRequest: AudioFocusRequest? = null
     private var pausedByTransientFocus: Boolean = false
@@ -120,10 +136,10 @@ object BackgroundMediaController {
                 }
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                runCatching { mediaPlayer?.setVolume(0.25f, 0.25f) }
+                runCatching { exoPlayer?.volume = 0.25f }
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
-                runCatching { mediaPlayer?.setVolume(1.0f, 1.0f) }
+                runCatching { exoPlayer?.volume = 1.0f }
                 if (pausedByTransientFocus && _state.value.isPaused) {
                     pausedByTransientFocus = false
                     resumeMedia()
@@ -132,11 +148,121 @@ object BackgroundMediaController {
         }
     }
 
+    @OptIn(UnstableApi::class)
+    private fun ensureExoPlayer(ctx: Context): ExoPlayer {
+        exoPlayer?.let { return it }
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent("LightToolbox/0.0.1.rc.01 (Android; Media3)")
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(12_000)
+            .setAllowCrossProtocolRedirects(true)
+        val dataSourceFactory = DefaultDataSource.Factory(ctx, httpFactory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+        val player = ExoPlayer.Builder(ctx)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .setUsage(C.USAGE_MEDIA)
+                    .build(),
+                false
+            )
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                val ctxLocal = appContext ?: return
+                when (playbackState) {
+                    Player.STATE_BUFFERING -> {
+                        _state.update { it.copy(isBuffering = true) }
+                        MediaPlaybackService.startOrUpdate(ctxLocal)
+                    }
+                    Player.STATE_READY -> {
+                        val dur = if (currentIsLive) 0L else player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+                        val playing = player.playWhenReady && player.isPlaying
+                        _state.update {
+                            it.copy(
+                                isPlaying = playing || player.playWhenReady,
+                                isPaused = !player.playWhenReady,
+                                isBuffering = false,
+                                durationMs = if (dur > 0L) dur else it.durationMs,
+                                errorMessage = null
+                            )
+                        }
+                        MediaPlaybackService.startOrUpdate(ctxLocal)
+                        if (player.playWhenReady) {
+                            startProgressPolling(sessionToken)
+                        }
+                    }
+                    Player.STATE_ENDED -> {
+                        if (_state.value.mode != MediaPlaybackMode.IDLE) {
+                            handleTrackCompleted(ctxLocal)
+                        }
+                    }
+                    Player.STATE_IDLE -> Unit
+                }
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                val ctxLocal = appContext ?: return
+                if (_state.value.mode == MediaPlaybackMode.TTS || _state.value.mode == MediaPlaybackMode.IDLE) return
+                _state.update {
+                    it.copy(
+                        isPlaying = isPlaying,
+                        isPaused = !isPlaying && player.playbackState != Player.STATE_BUFFERING && player.playbackState != Player.STATE_IDLE,
+                        isBuffering = player.playbackState == Player.STATE_BUFFERING
+                    )
+                }
+                MediaPlaybackService.startOrUpdate(ctxLocal)
+                if (isPlaying) {
+                    startProgressPolling(sessionToken)
+                } else {
+                    progressJob?.cancel()
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val ctxLocal = appContext ?: return
+                val fallback = activeFallbackUrl
+                if (!fallback.isNullOrBlank()) {
+                    activeFallbackUrl = null
+                    runCatching {
+                        player.setMediaItem(MediaItem.fromUri(Uri.parse(fallback)))
+                        player.prepare()
+                        player.playWhenReady = true
+                    }
+                    return
+                }
+                progressJob?.cancel()
+                val msg = if (currentIsLive) {
+                    "该电台直播流暂时无法连接（可能网络波动或节点离线），请切换其他电台"
+                } else {
+                    "音频加载失败，请检查网络或更换音源"
+                }
+                _state.update {
+                    it.copy(
+                        isPlaying = false,
+                        isPaused = false,
+                        isBuffering = false,
+                        errorMessage = msg
+                    )
+                }
+                abandonAudioFocus(ctxLocal)
+                MediaPlaybackService.stop(ctxLocal)
+                onActiveNotice?.invoke(msg)
+            }
+        })
+
+        exoPlayer = player
+        return player
+    }
+
     fun setSpeechRate(rate: Float) {
         val clamped = rate.coerceIn(0.6f, 2.0f)
         _state.update { it.copy(speechRate = clamped) }
-        if (_state.value.mode == MediaPlaybackMode.AUDIO_TRACK && prepared) {
-            applyPlaybackSpeedToPlayer(clamped)
+        if (_state.value.mode == MediaPlaybackMode.AUDIO_TRACK) {
+            runCatching { exoPlayer?.setPlaybackSpeed(clamped) }
         }
         if (_state.value.hasActiveMedia) {
             appContext?.let { MediaPlaybackService.startOrUpdate(it) }
@@ -180,6 +306,11 @@ object BackgroundMediaController {
         _state.update { it.copy(errorMessage = null) }
     }
 
+    private fun isLocalUri(raw: String): Boolean {
+        val lower = raw.trim().lowercase()
+        return lower.startsWith("content://") || lower.startsWith("file://")
+    }
+
     fun playQueue(
         context: Context,
         items: List<AudioQueueItem>,
@@ -191,7 +322,6 @@ object BackgroundMediaController {
         val target = items[idx]
         val current = _state.value
 
-        // Tap active item -> toggle play/pause
         if (current.activeUtteranceId == target.id && (current.isPlaying || current.isPaused || current.isBuffering)) {
             togglePlayPause(context)
             return
@@ -199,16 +329,39 @@ object BackgroundMediaController {
 
         val ctx = context.applicationContext
         appContext = ctx
-        val validUrl = SafeUrlValidator.normalizeAndValidateHttpUrl(target.streamUrl).getOrNull()?.toString()
-        if (validUrl == null) {
-            _state.update { it.copy(errorMessage = "该音频地址不安全或格式无效") }
-            onNotice("该音频地址不安全或格式无效")
-            return
+        onActiveNotice = onNotice
+
+        val rawUrl = target.streamUrl.trim()
+        val local = isLocalUri(rawUrl)
+        val primaryUrl: String
+        val fallbackUrl: String?
+
+        if (local) {
+            primaryUrl = rawUrl
+            fallbackUrl = null
+        } else {
+            val validHttp = SafeUrlValidator.normalizeAndValidateHttpUrl(rawUrl).getOrNull()?.toString()
+            if (validHttp == null) {
+                val msg = "该音频地址不安全或格式无效"
+                _state.update { it.copy(errorMessage = msg) }
+                onNotice(msg)
+                return
+            }
+            // Prefer HTTPS upgrade first for remote HTTP podcast/radio streams, keep original HTTP as fallback
+            if (!target.isLive && validHttp.startsWith("http://", ignoreCase = true)) {
+                primaryUrl = "https://" + validHttp.substring(7)
+                fallbackUrl = validHttp
+            } else {
+                primaryUrl = validHttp
+                fallbackUrl = null
+            }
         }
 
         stopInternal(keepSleepTimer = true, abandonFocus = false)
         requestAudioFocus(ctx)
-        val myToken = ++sessionToken
+        sessionToken++
+        currentIsLive = target.isLive
+        activeFallbackUrl = fallbackUrl
 
         _state.update {
             it.copy(
@@ -230,89 +383,12 @@ object BackgroundMediaController {
         MediaPlaybackService.startOrUpdate(ctx)
 
         runCatching {
-            val mp = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setContentType(if (target.isLive) AudioAttributes.CONTENT_TYPE_MUSIC else AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .build()
-                )
-                setWakeMode(ctx, PowerManager.PARTIAL_WAKE_LOCK)
-                setDataSource(validUrl)
-                setOnPreparedListener { player ->
-                    if (sessionToken != myToken) {
-                        runCatching { player.release() }
-                        return@setOnPreparedListener
-                    }
-                    prepared = true
-                    val dur = if (target.isLive) 0L else runCatching { player.duration.toLong() }.getOrDefault(0L).coerceAtLeast(0L)
-                    if (!target.isLive && _state.value.speechRate != 1.0f) {
-                        applyPlaybackSpeedToPlayer(_state.value.speechRate)
-                    }
-                    player.start()
-                    _state.update {
-                        it.copy(
-                            isPlaying = true,
-                            isPaused = false,
-                            isBuffering = false,
-                            durationMs = if (dur > 0L) dur else it.durationMs,
-                            errorMessage = null
-                        )
-                    }
-                    MediaPlaybackService.startOrUpdate(ctx)
-                    startProgressPolling(myToken)
-                }
-                setOnInfoListener { _, what, _ ->
-                    if (sessionToken != myToken) return@setOnInfoListener false
-                    when (what) {
-                        MediaPlayer.MEDIA_INFO_BUFFERING_START -> {
-                            _state.update { it.copy(isBuffering = true) }
-                            true
-                        }
-                        MediaPlayer.MEDIA_INFO_BUFFERING_END -> {
-                            _state.update { it.copy(isBuffering = false) }
-                            true
-                        }
-                        else -> false
-                    }
-                }
-                setOnCompletionListener { player ->
-                    if (sessionToken != myToken) {
-                        runCatching { player.release() }
-                        return@setOnCompletionListener
-                    }
-                    handleTrackCompleted(ctx)
-                }
-                setOnErrorListener { player, _, _ ->
-                    if (sessionToken == myToken) {
-                        runCatching { player.release() }
-                        if (mediaPlayer === player) mediaPlayer = null
-                        prepared = false
-                        progressJob?.cancel()
-                        val msg = if (target.isLive) {
-                            "该电台直播流暂时无法连接，请切换其他台重试"
-                        } else {
-                            "音频流加载失败，请检查网络或更换音源"
-                        }
-                        _state.update {
-                            it.copy(
-                                isPlaying = false,
-                                isPaused = false,
-                                isBuffering = false,
-                                errorMessage = msg
-                            )
-                        }
-                        abandonAudioFocus(ctx)
-                        MediaPlaybackService.stop(ctx)
-                        onNotice(msg)
-                    } else {
-                        runCatching { player.release() }
-                    }
-                    true
-                }
-                prepareAsync()
-            }
-            mediaPlayer = mp
+            val player = ensureExoPlayer(ctx)
+            player.volume = 1.0f
+            player.setMediaItem(MediaItem.fromUri(Uri.parse(primaryUrl)))
+            player.setPlaybackSpeed(if (target.isLive) 1.0f else _state.value.speechRate)
+            player.prepare()
+            player.playWhenReady = true
         }.onFailure { err ->
             stopInternal(keepSleepTimer = true, abandonFocus = true)
             val msg = err.message?.takeIf { it.isNotBlank() } ?: "无法启动播放"
@@ -338,21 +414,15 @@ object BackgroundMediaController {
     }
 
     fun pauseMedia() {
-        val mp = mediaPlayer ?: return
-        if (!prepared) {
-            stopAll()
-            return
-        }
-        runCatching {
-            if (mp.isPlaying) mp.pause()
-        }
+        val player = exoPlayer ?: return
+        runCatching { player.playWhenReady = false }
         progressJob?.cancel()
         _state.update {
             it.copy(
                 isPlaying = false,
                 isPaused = true,
                 isBuffering = false,
-                positionMs = runCatching { mp.currentPosition.toLong() }.getOrDefault(it.positionMs)
+                positionMs = player.currentPosition.coerceAtLeast(0L)
             )
         }
         appContext?.let { MediaPlaybackService.startOrUpdate(it) }
@@ -360,35 +430,31 @@ object BackgroundMediaController {
 
     fun resumeMedia() {
         val ctx = appContext ?: return
-        val mp = mediaPlayer
+        val player = exoPlayer
         val cur = _state.value
-        if (mp == null || !prepared) {
-            val item = cur.currentItem ?: return
-            playQueue(ctx, cur.queue, cur.queueIndex)
+        if (player == null || player.mediaItemCount == 0) {
+            if (cur.currentItem != null) playQueue(ctx, cur.queue, cur.queueIndex)
             return
         }
         requestAudioFocus(ctx)
         runCatching {
-            if (cur.mode == MediaPlaybackMode.AUDIO_TRACK) {
-                applyPlaybackSpeedToPlayer(cur.speechRate)
+            player.setPlaybackSpeed(if (cur.isLive) 1.0f else cur.speechRate)
+            if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
             }
-            mp.start()
-        }.onFailure {
-            val item = cur.currentItem ?: return
-            playQueue(ctx, cur.queue, cur.queueIndex)
-            return
+            player.playWhenReady = true
         }
-        _state.update { it.copy(isPlaying = true, isPaused = false, isBuffering = false, errorMessage = null) }
+        _state.update { it.copy(isPlaying = true, isPaused = false, errorMessage = null) }
         MediaPlaybackService.startOrUpdate(ctx)
         startProgressPolling(sessionToken)
     }
 
     fun seekTo(positionMs: Long) {
-        val mp = mediaPlayer ?: return
+        val player = exoPlayer ?: return
         val cur = _state.value
-        if (!prepared || cur.isLive || cur.durationMs <= 0L) return
+        if (cur.isLive || cur.durationMs <= 0L) return
         val target = positionMs.coerceIn(0L, cur.durationMs)
-        runCatching { mp.seekTo(target.toInt()) }
+        runCatching { player.seekTo(target) }
         _state.update { it.copy(positionMs = target) }
         appContext?.let { MediaPlaybackService.startOrUpdate(it) }
     }
@@ -411,7 +477,7 @@ object BackgroundMediaController {
         val ctx = context?.applicationContext ?: appContext ?: return
         val cur = _state.value
         if (cur.queue.isEmpty()) return
-        if (!cur.isLive && cur.positionMs > 4_000L && prepared) {
+        if (!cur.isLive && cur.positionMs > 4_000L) {
             seekTo(0L)
             return
         }
@@ -481,9 +547,11 @@ object BackgroundMediaController {
                 val avail = engine.isLanguageAvailable(locale)
                 if (avail == TextToSpeech.LANG_MISSING_DATA || avail == TextToSpeech.LANG_NOT_SUPPORTED) {
                     engine.language = Locale.US
+                    selectBestVoiceForLocale(engine, Locale.US)
                     onNotice("当前设备缺少 ${locale.displayLanguage} 语音包，已尝试默认引擎朗读")
                 } else {
                     engine.language = locale
+                    selectBestVoiceForLocale(engine, locale)
                 }
                 engine.setSpeechRate(_state.value.speechRate)
                 val uid = "$tagId-${UUID.randomUUID()}"
@@ -496,7 +564,7 @@ object BackgroundMediaController {
                         activeUtteranceId = tagId,
                         title = title,
                         subtitle = preview,
-                        sourceLabel = "TTS 朗读",
+                        sourceLabel = "TTS 高清朗读",
                         positionMs = 0L,
                         durationMs = 0L,
                         queue = emptyList(),
@@ -519,6 +587,39 @@ object BackgroundMediaController {
         }
     }
 
+    private fun selectBestVoiceForLocale(engine: TextToSpeech, locale: Locale) {
+        runCatching {
+            val voices = engine.voices ?: return
+            if (preferredTtsVoiceName.isNotBlank()) {
+                val exact = voices.firstOrNull {
+                    it.name == preferredTtsVoiceName && it.locale.language.equals(locale.language, true)
+                }
+                if (exact != null) {
+                    engine.voice = exact
+                    return
+                }
+            }
+            val matching = voices.filter { v ->
+                v.locale.language.equals(locale.language, ignoreCase = true)
+            }
+            if (matching.isEmpty()) return
+            val best = matching.maxByOrNull { v ->
+                var score = v.quality * 10
+                val n = v.name.lowercase()
+                if (v.locale.country.equals(locale.country, ignoreCase = true)) score += 350
+                if ("neural" in n || "wavenet" in n || "natural" in n || "enhanced" in n || "network" in n) {
+                    score += 500
+                }
+                if (v.quality >= Voice.QUALITY_HIGH) score += 200
+                if (!v.isNetworkConnectionRequired) score += 40
+                score
+            }
+            if (best != null) {
+                engine.voice = best
+            }
+        }
+    }
+
     fun playAudioUrlOrTts(
         context: Context,
         audioUrl: String?,
@@ -527,7 +628,7 @@ object BackgroundMediaController {
         tagId: String = "audio",
         title: String = "音频试听",
         subtitle: String = "",
-        sourceLabel: String = "音频试听",
+        sourceLabel: String = "真人原声",
         onNotice: (String) -> Unit = {}
     ) {
         val ctx = context.applicationContext
@@ -576,6 +677,7 @@ object BackgroundMediaController {
 
     private fun stopInternal(keepSleepTimer: Boolean, abandonFocus: Boolean) {
         sessionToken++
+        activeFallbackUrl = null
         progressJob?.cancel()
         progressJob = null
         if (!keepSleepTimer) {
@@ -591,25 +693,20 @@ object BackgroundMediaController {
     }
 
     private fun stopAudioOnly() {
-        prepared = false
-        mediaPlayer?.let { mp ->
-            runCatching {
-                if (mp.isPlaying) mp.stop()
-                mp.reset()
-                mp.release()
-            }
+        runCatching {
+            exoPlayer?.stop()
+            exoPlayer?.clearMediaItems()
         }
-        mediaPlayer = null
     }
 
     private fun startProgressPolling(token: Long) {
         progressJob?.cancel()
         progressJob = scope.launch {
             while (isActive && sessionToken == token && _state.value.isPlaying) {
-                val mp = mediaPlayer
-                if (mp != null && prepared && !_state.value.isLive) {
-                    val pos = runCatching { mp.currentPosition.toLong() }.getOrDefault(0L).coerceAtLeast(0L)
-                    val dur = runCatching { mp.duration.toLong() }.getOrDefault(0L).coerceAtLeast(0L)
+                val player = exoPlayer
+                if (player != null && !currentIsLive) {
+                    val pos = player.currentPosition.coerceAtLeast(0L)
+                    val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
                     _state.update { cur ->
                         cur.copy(
                             positionMs = pos,
@@ -622,26 +719,14 @@ object BackgroundMediaController {
         }
     }
 
-    private fun applyPlaybackSpeedToPlayer(speed: Float) {
-        val mp = mediaPlayer ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            runCatching {
-                val wasPlaying = mp.isPlaying
-                val params = PlaybackParams().setSpeed(speed.coerceIn(0.6f, 2.0f))
-                mp.playbackParams = params
-                if (!wasPlaying && mp.isPlaying) mp.pause()
-            }
-        }
-    }
-
     private fun requestAudioFocus(ctx: Context) {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val req = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    PlatformAudioAttributes.Builder()
+                        .setUsage(PlatformAudioAttributes.USAGE_MEDIA)
+                        .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
                 .setOnAudioFocusChangeListener(focusChangeListener)
@@ -731,6 +816,7 @@ object BackgroundMediaController {
         return when {
             norm.startsWith("zh-tw") || norm.startsWith("zh-hk") -> Locale.TRADITIONAL_CHINESE
             norm.startsWith("zh") -> Locale.SIMPLIFIED_CHINESE
+            norm.startsWith("en-gb") -> Locale.UK
             norm.startsWith("en") -> Locale.US
             norm.startsWith("ja") -> Locale.JAPANESE
             norm.startsWith("ko") -> Locale.KOREAN
@@ -741,5 +827,5 @@ object BackgroundMediaController {
         }
     }
 
-    fun formatDurationMs(ms: Long): String = com.example.network.OnlineAudioParsers.formatDurationMs(ms)
+    fun formatDurationMs(ms: Long): String = OnlineAudioParsers.formatDurationMs(ms)
 }

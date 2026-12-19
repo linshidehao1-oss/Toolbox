@@ -31,6 +31,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.example.data.PreferencesRepository
+import com.example.data.WidgetAppearanceSettings
 import com.example.model.ToolId
 import com.example.network.ExchangeRateSnapshot
 import com.example.network.OnlinePayloadParsers
@@ -58,15 +59,16 @@ class RefreshCurrencyWidgetAction : ActionCallback {
 class CurrencyGlanceWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val (snapshot, updatedAt) = withContext(Dispatchers.IO) {
-            val (raw, ts) = PreferencesRepository(context).getCachedRatesRawSnapshot()
+        val (pair, style) = withContext(Dispatchers.IO) {
+            val prefs = PreferencesRepository(context)
+            val (raw, ts) = prefs.getCachedRatesRawSnapshot()
             val decoded = raw?.let { OnlinePayloadParsers.decodeSnapshot(it) }
-            decoded to ts
+            (decoded to ts) to prefs.getWidgetAppearanceSnapshot()
         }
 
         provideContent {
             GlanceTheme {
-                CurrencyWidgetContent(context, snapshot, updatedAt)
+                CurrencyWidgetContent(context, pair.first, pair.second, style)
             }
         }
     }
@@ -75,16 +77,20 @@ class CurrencyGlanceWidget : GlanceAppWidget() {
     private fun CurrencyWidgetContent(
         context: Context,
         snapshot: ExchangeRateSnapshot?,
-        updatedAt: Long
+        updatedAt: Long,
+        style: WidgetAppearanceSettings
     ) {
         val openIntent = ToolboxLinks.createToolLaunchIntent(context, ToolId.ONLINE_CURRENCY.key)
+        val primaryText = WidgetStyleHelper.primaryTextColor(style)
+        val secondaryText = WidgetStyleHelper.secondaryTextColor(style)
+        val accentText = WidgetStyleHelper.accentTextColor(style, 0xFF047857, 0xFF6EE7B7)
 
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
-                .background(GlanceTheme.colors.surface)
-                .cornerRadius(20.dp)
+                .background(WidgetStyleHelper.surfaceColor(style, dayTintRgb = 0xECFDF5, nightTintRgb = 0x064E3B))
+                .cornerRadius(22.dp)
                 .padding(14.dp)
                 .clickable(actionStartActivity(openIntent)),
             verticalAlignment = Alignment.CenterVertically
@@ -96,7 +102,7 @@ class CurrencyGlanceWidget : GlanceAppWidget() {
                 Text(
                     text = "汇率速查",
                     style = TextStyle(
-                        color = GlanceTheme.colors.onSurface,
+                        color = primaryText,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     ),
@@ -104,7 +110,7 @@ class CurrencyGlanceWidget : GlanceAppWidget() {
                 )
                 Box(
                     modifier = GlanceModifier
-                        .background(GlanceTheme.colors.secondaryContainer)
+                        .background(WidgetStyleHelper.chipColor(style, 0x059669))
                         .cornerRadius(10.dp)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                         .clickable(actionRunCallback<RefreshCurrencyWidgetAction>())
@@ -112,7 +118,7 @@ class CurrencyGlanceWidget : GlanceAppWidget() {
                     Text(
                         text = "刷新",
                         style = TextStyle(
-                            color = GlanceTheme.colors.onSecondaryContainer,
+                            color = GlanceTheme.colors.onPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -125,18 +131,18 @@ class CurrencyGlanceWidget : GlanceAppWidget() {
             if (snapshot == null) {
                 Text(
                     text = "暂无汇率缓存",
-                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp)
+                    style = TextStyle(color = secondaryText, fontSize = 14.sp)
                 )
                 Spacer(modifier = GlanceModifier.height(4.dp))
                 Text(
                     text = "点击刷新拉取 160+ 公共汇率",
-                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp)
+                    style = TextStyle(color = secondaryText, fontSize = 11.sp)
                 )
             } else {
                 Text(
                     text = WidgetFormatters.formatCurrencyWidgetPrimary(snapshot, "CNY"),
                     style = TextStyle(
-                        color = GlanceTheme.colors.primary,
+                        color = accentText,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -155,16 +161,17 @@ class CurrencyGlanceWidget : GlanceAppWidget() {
                     Text(
                         text = secondary,
                         maxLines = 1,
-                        style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 11.sp)
+                        style = TextStyle(color = primaryText, fontSize = 11.sp)
                     )
                 }
                 Spacer(modifier = GlanceModifier.height(4.dp))
                 Text(
                     text = "${snapshot.source} · ${WidgetFormatters.formatShortSyncTime(updatedAt)}",
                     maxLines = 1,
-                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp)
+                    style = TextStyle(color = secondaryText, fontSize = 10.sp)
                 )
             }
         }
     }
 }
+

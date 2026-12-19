@@ -7,6 +7,7 @@ import com.example.data.BackgroundSyncSettings
 import com.example.data.CachedRssDigest
 import com.example.data.CachedWidgetWeather
 import com.example.data.PreferencesRepository
+import com.example.data.WidgetAppearanceSettings
 import com.example.data.local.CalcHistoryEntity
 import com.example.data.local.CounterItemEntity
 import com.example.data.local.DayEventEntity
@@ -32,6 +33,7 @@ import com.example.network.OnlineToolkitRepository
 import com.example.network.PodcastShowItem
 import com.example.network.RadioStationItem
 import com.example.network.RssFeedSource
+import com.example.network.SafeUrlValidator
 import com.example.network.SavedWeatherCity
 import com.example.network.WeatherForecastBundle
 import com.example.ui.theme.ThemeMode
@@ -159,9 +161,30 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
                 initialValue = emptyList()
             )
 
+    val vpnFakeIpCompat: StateFlow<Boolean> =
+        prefsRepository.vpnFakeIpCompat
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = true
+            )
+
+    val widgetAppearance: StateFlow<WidgetAppearanceSettings> =
+        prefsRepository.widgetAppearance
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = WidgetAppearanceSettings()
+            )
+
     init {
         viewModelScope.launch {
             localRepo.ensureSeeded()
+        }
+        viewModelScope.launch {
+            prefsRepository.vpnFakeIpCompat.collect { enabled ->
+                SafeUrlValidator.allowVpnFakeIp = enabled
+            }
         }
     }
 
@@ -269,6 +292,19 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
 
     fun setHapticEnabled(enabled: Boolean) {
         viewModelScope.launch { prefsRepository.setHapticEnabled(enabled) }
+    }
+
+    fun setVpnFakeIpCompat(enabled: Boolean) {
+        SafeUrlValidator.allowVpnFakeIp = enabled
+        viewModelScope.launch { prefsRepository.setVpnFakeIpCompat(enabled) }
+    }
+
+    fun updateWidgetAppearance(transform: (WidgetAppearanceSettings) -> WidgetAppearanceSettings) {
+        viewModelScope.launch {
+            val updated = transform(prefsRepository.getWidgetAppearanceSnapshot())
+            prefsRepository.saveWidgetAppearance(updated)
+            ToolboxWidgetUpdater.updateAll(appCtx)
+        }
     }
 
     // Background Sync Settings

@@ -2,6 +2,7 @@ package com.example
 
 import androidx.compose.ui.graphics.Color
 import com.example.data.BackgroundSyncSettings
+import com.example.data.WidgetAppearanceSettings
 import com.example.model.ToolCategory
 import com.example.model.ToolboxCatalog
 import com.example.network.CityGeoItem
@@ -11,10 +12,13 @@ import com.example.network.OnlineAudioParsers
 import com.example.network.OnlineExtraParsers
 import com.example.network.OnlinePayloadParsers
 import com.example.network.OnlinePhase2Parsers
+import com.example.network.OnlinePhase2Repository
+import com.example.network.OnlineToolkitRepository
 import com.example.network.SafeUrlValidator
 import com.example.network.mergeCurrencyList
 import com.example.util.ToolboxLinks
 import com.example.widget.WidgetFormatters
+import com.example.widget.WidgetStyleHelper
 import com.example.worker.BackgroundSyncLogic
 import com.example.ui.screens.tools.efficiency.BitWidth
 import com.example.ui.screens.tools.efficiency.CompareDimension
@@ -553,10 +557,11 @@ class ToolboxLogicTest {
             ]
         """.trimIndent()
         val stations = OnlineAudioParsers.parseRadioBrowserJson(radioJson)
-        assertEquals(1, stations.size)
+        assertEquals(2, stations.size)
         assertEquals("Lo-Fi Beats", stations[0].name)
         assertEquals(128, stations[0].bitrateKbps)
         assertEquals("lofi · chill · study", stations[0].tags)
+        assertTrue(stations.any { it.streamUrl.endsWith(".m3u8") })
 
         val podSearchJson = """
             {"results":[
@@ -593,5 +598,61 @@ class ToolboxLogicTest {
         assertEquals(125, OnlineAudioParsers.parseItunesDurationToSec("125"))
         assertEquals("04:30", OnlineAudioParsers.formatDurationMs(270_000L))
         assertEquals("1:05:30", OnlineAudioParsers.formatDurationMs(3_930_000L))
+    }
+
+    @Test
+    fun optimizationBatch_vpnFakeIpPodcastRssWidgetAndCountriesFields() {
+        val fakeIp1 = java.net.InetAddress.getByAddress(byteArrayOf(127, 119, 101, 163.toByte()))
+        val fakeIp2 = java.net.InetAddress.getByAddress(byteArrayOf(127, 34, 163.toByte(), 118))
+        val fakeIpBench = java.net.InetAddress.getByAddress(byteArrayOf(198.toByte(), 18, 0, 12))
+        val loopback = java.net.InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+        val lan = java.net.InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 1, 1))
+
+        assertTrue(SafeUrlValidator.isLikelyVpnFakeIp(fakeIp1))
+        assertTrue(SafeUrlValidator.isLikelyVpnFakeIp(fakeIp2))
+        assertTrue(SafeUrlValidator.isLikelyVpnFakeIp(fakeIpBench))
+        assertFalse(SafeUrlValidator.isLikelyVpnFakeIp(loopback))
+        assertFalse(SafeUrlValidator.isLikelyVpnFakeIp(lan))
+
+        assertTrue(SafeUrlValidator.validateResolvedAddresses("api.example.com", listOf(fakeIp1), allowFakeIpForDomain = true).isSuccess)
+        assertTrue(SafeUrlValidator.validateResolvedAddresses("api.example.com", listOf(fakeIpBench), allowFakeIpForDomain = true).isSuccess)
+        assertTrue(SafeUrlValidator.validateResolvedAddresses("api.example.com", listOf(fakeIp1), allowFakeIpForDomain = false).isFailure)
+        assertTrue(SafeUrlValidator.validateResolvedAddresses("127.119.101.163", listOf(fakeIp1), allowFakeIpForDomain = true).isFailure)
+        assertTrue(SafeUrlValidator.validateResolvedAddresses("api.example.com", listOf(loopback), allowFakeIpForDomain = true).isFailure)
+        assertTrue(SafeUrlValidator.validateResolvedAddresses("api.example.com", listOf(lan), allowFakeIpForDomain = true).isFailure)
+
+        val relaxedXml = """
+            <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+              <channel>
+                <title>Relaxed Feed</title>
+                <item>
+                  <title>Episode A</title>
+                  <enclosure url="http://cdn.example.com/a.mp3" type="" />
+                </item>
+                <item>
+                  <title>Episode B</title>
+                  <media:content url="https://cdn.example.com/b.m4a" />
+                </item>
+              </channel>
+            </rss>
+        """.trimIndent()
+        val (_, relaxedEpisodes) = OnlineAudioParsers.parsePodcastRssXml(relaxedXml)
+        assertEquals(2, relaxedEpisodes.size)
+
+        val dictDual = OnlinePayloadParsers.parseDictionaryJson(
+            """[{"word":"water","phonetic":"/ˈwɔːtər/","phonetics":[{"audio":"https://example.com/water-uk.mp3"},{"audio":"https://example.com/water-us.mp3"}],"meanings":[]}]"""
+        )!!
+        assertEquals("https://example.com/water-uk.mp3", dictDual.audioUrlUk)
+        assertEquals("https://example.com/water-us.mp3", dictDual.audioUrlUs)
+
+        val widgetDefault = WidgetAppearanceSettings()
+        assertEquals(25, widgetDefault.opacityPercent)
+        assertEquals("AUTO", widgetDefault.textMode)
+        assertEquals(64, WidgetStyleHelper.opacityAlpha(25))
+        assertEquals(0, WidgetStyleHelper.opacityAlpha(0))
+        assertEquals(255, WidgetStyleHelper.opacityAlpha(100))
+
+        val repo = OnlinePhase2Repository(OnlineToolkitRepository())
+        assertTrue(repo.restCountriesFieldsQuery.split(",").size <= 10)
     }
 }

@@ -53,6 +53,12 @@ data class CachedRssDigest(
     val updatedAtMillis: Long = 0L
 )
 
+@Serializable
+data class WidgetAppearanceSettings(
+    val opacityPercent: Int = 25,
+    val textMode: String = "AUTO" // AUTO, LIGHT, DARK
+)
+
 class PreferencesRepository(private val context: Context) {
 
     private val json = Json {
@@ -76,6 +82,9 @@ class PreferencesRepository(private val context: Context) {
         val CACHED_RSS_DIGEST_JSON = stringPreferencesKey("cached_rss_digest_json")
         val FAVORITE_RADIO_JSON = stringPreferencesKey("favorite_radio_stations_json")
         val SUBSCRIBED_PODCASTS_JSON = stringPreferencesKey("subscribed_podcasts_json")
+        val VPN_FAKE_IP_COMPAT = booleanPreferencesKey("vpn_fake_ip_compat")
+        val TTS_PREFERRED_VOICE = stringPreferencesKey("tts_preferred_voice")
+        val WIDGET_APPEARANCE_JSON = stringPreferencesKey("widget_appearance_json")
     }
 
     private val defaultFavorites = setOf(
@@ -142,6 +151,21 @@ class PreferencesRepository(private val context: Context) {
     val subscribedPodcastsJson: Flow<String?> = context.toolboxDataStore.data.map { prefs ->
         prefs[Keys.SUBSCRIBED_PODCASTS_JSON]
     }
+
+    val vpnFakeIpCompat: Flow<Boolean> = context.toolboxDataStore.data.map { prefs ->
+        prefs[Keys.VPN_FAKE_IP_COMPAT] ?: true
+    }
+
+    val ttsPreferredVoice: Flow<String> = context.toolboxDataStore.data.map { prefs ->
+        prefs[Keys.TTS_PREFERRED_VOICE].orEmpty()
+    }
+
+    val widgetAppearance: Flow<WidgetAppearanceSettings> = context.toolboxDataStore.data.map { prefs ->
+        decodeWidgetAppearance(prefs[Keys.WIDGET_APPEARANCE_JSON])
+    }
+
+    suspend fun getWidgetAppearanceSnapshot(): WidgetAppearanceSettings =
+        widgetAppearance.first()
 
     suspend fun getBackgroundSyncSettingsSnapshot(): BackgroundSyncSettings =
         backgroundSyncSettings.first()
@@ -287,6 +311,25 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setVpnFakeIpCompat(enabled: Boolean) {
+        context.toolboxDataStore.edit { prefs ->
+            prefs[Keys.VPN_FAKE_IP_COMPAT] = enabled
+        }
+    }
+
+    suspend fun setTtsPreferredVoice(voiceName: String) {
+        context.toolboxDataStore.edit { prefs ->
+            prefs[Keys.TTS_PREFERRED_VOICE] = voiceName
+        }
+    }
+
+    suspend fun saveWidgetAppearance(settings: WidgetAppearanceSettings) {
+        context.toolboxDataStore.edit { prefs ->
+            prefs[Keys.WIDGET_APPEARANCE_JSON] =
+                json.encodeToString(WidgetAppearanceSettings.serializer(), settings)
+        }
+    }
+
     private fun decodeSyncSettings(raw: String?): BackgroundSyncSettings {
         if (raw.isNullOrBlank()) return BackgroundSyncSettings()
         return runCatching {
@@ -306,6 +349,13 @@ class PreferencesRepository(private val context: Context) {
         return runCatching {
             json.decodeFromString(CachedRssDigest.serializer(), raw)
         }.getOrNull()
+    }
+
+    private fun decodeWidgetAppearance(raw: String?): WidgetAppearanceSettings {
+        if (raw.isNullOrBlank()) return WidgetAppearanceSettings()
+        return runCatching {
+            json.decodeFromString(WidgetAppearanceSettings.serializer(), raw)
+        }.getOrDefault(WidgetAppearanceSettings())
     }
 
     private fun parseScoresMap(raw: String): Map<String, Int> {

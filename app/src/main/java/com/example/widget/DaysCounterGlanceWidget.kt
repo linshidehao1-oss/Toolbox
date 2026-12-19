@@ -27,6 +27,8 @@ import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import com.example.data.PreferencesRepository
+import com.example.data.WidgetAppearanceSettings
 import com.example.data.local.DayEventEntity
 import com.example.data.local.LocalToolboxRepository
 import com.example.data.local.ToolboxDatabase
@@ -48,10 +50,12 @@ class DaysCounterWidgetReceiver : GlanceAppWidgetReceiver() {
 class DaysCounterGlanceWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val topEvent = withContext(Dispatchers.IO) {
+        val (topEvent, style) = withContext(Dispatchers.IO) {
             val db = ToolboxDatabase.getInstance(context)
             LocalToolboxRepository(db).ensureSeeded()
-            db.dayEventDao().observeAll().first().firstOrNull()
+            val ev = db.dayEventDao().observeAll().first().firstOrNull()
+            val appearance = PreferencesRepository(context).getWidgetAppearanceSnapshot()
+            ev to appearance
         }
         val local = Calendar.getInstance()
         val todayUtcMillis = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
@@ -61,7 +65,7 @@ class DaysCounterGlanceWidget : GlanceAppWidget() {
 
         provideContent {
             GlanceTheme {
-                DaysWidgetContent(context, topEvent, todayUtcMillis)
+                DaysWidgetContent(context, topEvent, todayUtcMillis, style)
             }
         }
     }
@@ -70,19 +74,23 @@ class DaysCounterGlanceWidget : GlanceAppWidget() {
     private fun DaysWidgetContent(
         context: Context,
         event: DayEventEntity?,
-        todayUtcMillis: Long
+        todayUtcMillis: Long,
+        style: WidgetAppearanceSettings
     ) {
         val launchIntent = ToolboxLinks.createToolLaunchIntent(context, ToolId.DAYS_COUNTER.key)
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).apply {
             timeZone = TimeZone.getTimeZone("UTC")
         }
+        val primaryText = WidgetStyleHelper.primaryTextColor(style)
+        val secondaryText = WidgetStyleHelper.secondaryTextColor(style)
+        val accentText = WidgetStyleHelper.accentTextColor(style, 0xFF0E7490, 0xFF67E8F9)
 
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
-                .background(GlanceTheme.colors.surface)
-                .cornerRadius(20.dp)
+                .background(WidgetStyleHelper.surfaceColor(style, dayTintRgb = 0xECFEFF, nightTintRgb = 0x082F49))
+                .cornerRadius(22.dp)
                 .padding(14.dp)
                 .clickable(actionStartActivity(launchIntent)),
             verticalAlignment = Alignment.CenterVertically
@@ -91,7 +99,7 @@ class DaysCounterGlanceWidget : GlanceAppWidget() {
                 Text(
                     text = "数日子",
                     style = TextStyle(
-                        color = GlanceTheme.colors.onSurface,
+                        color = primaryText,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -99,7 +107,7 @@ class DaysCounterGlanceWidget : GlanceAppWidget() {
                 Spacer(modifier = GlanceModifier.height(4.dp))
                 Text(
                     text = "点击添加重要纪念日或倒数目标",
-                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp)
+                    style = TextStyle(color = secondaryText, fontSize = 12.sp)
                 )
             } else {
                 Row(
@@ -110,7 +118,7 @@ class DaysCounterGlanceWidget : GlanceAppWidget() {
                         text = event.title,
                         maxLines = 1,
                         style = TextStyle(
-                            color = GlanceTheme.colors.onSurface,
+                            color = primaryText,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         ),
@@ -118,14 +126,14 @@ class DaysCounterGlanceWidget : GlanceAppWidget() {
                     )
                     Box(
                         modifier = GlanceModifier
-                            .background(GlanceTheme.colors.secondaryContainer)
+                            .background(WidgetStyleHelper.chipColor(style, 0x0891B2))
                             .cornerRadius(8.dp)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = event.categoryTag,
                             style = TextStyle(
-                                color = GlanceTheme.colors.onSecondaryContainer,
+                                color = GlanceTheme.colors.onPrimary,
                                 fontSize = 10.sp
                             )
                         )
@@ -135,7 +143,7 @@ class DaysCounterGlanceWidget : GlanceAppWidget() {
                 Text(
                     text = WidgetFormatters.formatDayEventHeadline(event.targetUtcMillis, todayUtcMillis),
                     style = TextStyle(
-                        color = GlanceTheme.colors.primary,
+                        color = accentText,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -144,7 +152,7 @@ class DaysCounterGlanceWidget : GlanceAppWidget() {
                 Text(
                     text = "目标日期 ${fmt.format(Date(event.targetUtcMillis))}",
                     style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
+                        color = secondaryText,
                         fontSize = 11.sp
                     )
                 )
@@ -152,3 +160,4 @@ class DaysCounterGlanceWidget : GlanceAppWidget() {
         }
     }
 }
+

@@ -34,6 +34,8 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import com.example.data.PreferencesRepository
+import com.example.data.WidgetAppearanceSettings
 import com.example.data.local.CounterItemEntity
 import com.example.data.local.LocalToolboxRepository
 import com.example.data.local.ToolboxDatabase
@@ -75,28 +77,38 @@ class StepCounterWidgetAction : ActionCallback {
 class CounterGlanceWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val item = withContext(Dispatchers.IO) {
+        val (item, style) = withContext(Dispatchers.IO) {
             val db = ToolboxDatabase.getInstance(context)
             LocalToolboxRepository(db).ensureSeeded()
-            db.counterItemDao().observeAll().first().firstOrNull()
+            val c = db.counterItemDao().observeAll().first().firstOrNull()
+            val appearance = PreferencesRepository(context).getWidgetAppearanceSnapshot()
+            c to appearance
         }
 
         provideContent {
             GlanceTheme {
-                CounterWidgetContent(context, item)
+                CounterWidgetContent(context, item, style)
             }
         }
     }
 
     @Composable
-    private fun CounterWidgetContent(context: Context, item: CounterItemEntity?) {
+    private fun CounterWidgetContent(
+        context: Context,
+        item: CounterItemEntity?,
+        style: WidgetAppearanceSettings
+    ) {
         val launchIntent = ToolboxLinks.createToolLaunchIntent(context, ToolId.COUNTER.key)
+        val primaryText = WidgetStyleHelper.primaryTextColor(style)
+        val secondaryText = WidgetStyleHelper.secondaryTextColor(style)
+        val accentText = WidgetStyleHelper.accentTextColor(style)
+
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
-                .background(GlanceTheme.colors.surface)
-                .cornerRadius(20.dp)
+                .background(WidgetStyleHelper.surfaceColor(style))
+                .cornerRadius(22.dp)
                 .padding(14.dp)
                 .clickable(actionStartActivity(launchIntent)),
             verticalAlignment = Alignment.CenterVertically
@@ -104,12 +116,12 @@ class CounterGlanceWidget : GlanceAppWidget() {
             if (item == null) {
                 Text(
                     text = "计数器",
-                    style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    style = TextStyle(color = primaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 )
                 Spacer(modifier = GlanceModifier.height(4.dp))
                 Text(
                     text = "点击创建计数项目",
-                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp)
+                    style = TextStyle(color = secondaryText, fontSize = 12.sp)
                 )
             } else {
                 Row(
@@ -120,7 +132,7 @@ class CounterGlanceWidget : GlanceAppWidget() {
                         text = item.title,
                         maxLines = 1,
                         style = TextStyle(
-                            color = GlanceTheme.colors.onSurface,
+                            color = primaryText,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         ),
@@ -129,7 +141,7 @@ class CounterGlanceWidget : GlanceAppWidget() {
                     Text(
                         text = "目标 ${item.target}",
                         style = TextStyle(
-                            color = GlanceTheme.colors.onSurfaceVariant,
+                            color = secondaryText,
                             fontSize = 11.sp
                         )
                     )
@@ -145,7 +157,7 @@ class CounterGlanceWidget : GlanceAppWidget() {
                     Box(
                         modifier = GlanceModifier
                             .size(40.dp)
-                            .background(GlanceTheme.colors.surfaceVariant)
+                            .background(WidgetStyleHelper.subtleBoxColor(style))
                             .cornerRadius(12.dp)
                             .clickable(
                                 actionRunCallback<StepCounterWidgetAction>(
@@ -160,7 +172,7 @@ class CounterGlanceWidget : GlanceAppWidget() {
                         Text(
                             text = "−",
                             style = TextStyle(
-                                color = GlanceTheme.colors.onSurface,
+                                color = primaryText,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -172,7 +184,7 @@ class CounterGlanceWidget : GlanceAppWidget() {
                     Text(
                         text = "${item.count}",
                         style = TextStyle(
-                            color = GlanceTheme.colors.primary,
+                            color = accentText,
                             fontSize = 26.sp,
                             fontWeight = FontWeight.Bold
                         ),
@@ -184,7 +196,7 @@ class CounterGlanceWidget : GlanceAppWidget() {
                     Box(
                         modifier = GlanceModifier
                             .size(40.dp)
-                            .background(GlanceTheme.colors.primary)
+                            .background(WidgetStyleHelper.chipColor(style, 0x4F46E5))
                             .cornerRadius(12.dp)
                             .clickable(
                                 actionRunCallback<StepCounterWidgetAction>(
@@ -210,3 +222,4 @@ class CounterGlanceWidget : GlanceAppWidget() {
         }
     }
 }
+

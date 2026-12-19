@@ -73,18 +73,44 @@ class OnlineAudioRepository(
         feedUrl: String,
         fallbackShowTitle: String = "播客节目"
     ): Result<Pair<String, List<PodcastEpisodeItem>>> = withContext(Dispatchers.IO) {
+        val candidates = buildList {
+            val trimmed = feedUrl.trim()
+            if (trimmed.startsWith("http://", ignoreCase = true)) {
+                add("https://" + trimmed.substring(7))
+            }
+            add(trimmed)
+        }.distinct()
+
+        var lastError: Throwable? = null
+        for (candidate in candidates) {
+            val res = fetchPodcastEpisodesSingle(candidate, fallbackShowTitle)
+            if (res.isSuccess) {
+                val (title, eps) = res.getOrThrow()
+                if (eps.isNotEmpty() || candidate == candidates.last()) {
+                    return@withContext res
+                }
+            } else {
+                lastError = res.exceptionOrNull()
+            }
+        }
+        Result.failure(lastError ?: IllegalStateException("拉取播客单集失败"))
+    }
+
+    private fun fetchPodcastEpisodesSingle(
+        feedUrl: String,
+        fallbackShowTitle: String
+    ): Result<Pair<String, List<PodcastEpisodeItem>>> {
         val validUrl = SafeUrlValidator.normalizeAndValidateHttpUrl(feedUrl)
-            .getOrElse { return@withContext Result.failure(it) }
+            .getOrElse { return Result.failure(it) }
         val req = Request.Builder()
             .url(validUrl)
             .header("User-Agent", baseRepo.defaultUserAgent)
-            .header("Accept", "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8")
+            .header("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8")
             .build()
-        runCatching {
+        return runCatching {
             var currentUrl = validUrl
-            var body = ""
-            // Follow up to 3 public redirects safely
-            for (hop in 0..3) {
+            // Follow up to 4 public redirects safely
+            for (hop in 0..4) {
                 val hopReq = req.newBuilder().url(currentUrl).build()
                 baseRepo.safeUserUrlClient.newCall(hopReq).execute().use { resp ->
                     if (resp.code in listOf(301, 302, 303, 307, 308)) {
@@ -96,7 +122,7 @@ class OnlineAudioRepository(
                             .getOrThrow()
                     } else if (resp.isSuccessful) {
                         val raw = resp.body?.string() ?: throw IllegalStateException("播客 RSS 内容为空")
-                        body = raw.take(1_500_000)
+                        val body = raw.take(1_800_000)
                         return@runCatching OnlineAudioParsers.parsePodcastRssXml(body, fallbackShowTitle)
                     } else {
                         throw IllegalStateException("拉取播客单集失败 (HTTP ${resp.code})")
@@ -107,3 +133,4 @@ class OnlineAudioRepository(
         }
     }
 }
+

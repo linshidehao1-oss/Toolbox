@@ -32,6 +32,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.example.data.CachedWidgetWeather
 import com.example.data.PreferencesRepository
+import com.example.data.WidgetAppearanceSettings
 import com.example.model.ToolId
 import com.example.util.ToolboxLinks
 import com.example.worker.BackgroundSyncScheduler
@@ -57,26 +58,35 @@ class RefreshWeatherWidgetAction : ActionCallback {
 class WeatherGlanceWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val weather = withContext(Dispatchers.IO) {
-            PreferencesRepository(context).getCachedWidgetWeatherSnapshot()
+        val (weather, style) = withContext(Dispatchers.IO) {
+            val prefs = PreferencesRepository(context)
+            prefs.getCachedWidgetWeatherSnapshot() to prefs.getWidgetAppearanceSnapshot()
         }
         provideContent {
             GlanceTheme {
-                WeatherWidgetContent(context, weather)
+                WeatherWidgetContent(context, weather, style)
             }
         }
     }
 
     @Composable
-    private fun WeatherWidgetContent(context: Context, weather: CachedWidgetWeather?) {
+    private fun WeatherWidgetContent(
+        context: Context,
+        weather: CachedWidgetWeather?,
+        style: WidgetAppearanceSettings
+    ) {
         val openIntent = ToolboxLinks.createToolLaunchIntent(context, ToolId.ONLINE_WEATHER.key)
+        val (dayTint, nightTint) = WidgetStyleHelper.weatherAccentColors(weather?.weatherCode ?: -1)
+        val primaryText = WidgetStyleHelper.primaryTextColor(style)
+        val secondaryText = WidgetStyleHelper.secondaryTextColor(style)
+        val accentText = WidgetStyleHelper.accentTextColor(style, 0xFF0369A1, 0xFF7DD3FC)
 
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
-                .background(GlanceTheme.colors.surface)
-                .cornerRadius(20.dp)
+                .background(WidgetStyleHelper.surfaceColor(style, dayTintRgb = dayTint, nightTintRgb = nightTint))
+                .cornerRadius(22.dp)
                 .padding(14.dp)
                 .clickable(actionStartActivity(openIntent)),
             verticalAlignment = Alignment.CenterVertically
@@ -89,7 +99,7 @@ class WeatherGlanceWidget : GlanceAppWidget() {
                     text = weather?.cityName ?: "城市天气",
                     maxLines = 1,
                     style = TextStyle(
-                        color = GlanceTheme.colors.onSurface,
+                        color = primaryText,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     ),
@@ -97,7 +107,7 @@ class WeatherGlanceWidget : GlanceAppWidget() {
                 )
                 Box(
                     modifier = GlanceModifier
-                        .background(GlanceTheme.colors.secondaryContainer)
+                        .background(WidgetStyleHelper.chipColor(style, dayTint))
                         .cornerRadius(10.dp)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                         .clickable(actionRunCallback<RefreshWeatherWidgetAction>())
@@ -105,7 +115,7 @@ class WeatherGlanceWidget : GlanceAppWidget() {
                     Text(
                         text = "刷新",
                         style = TextStyle(
-                            color = GlanceTheme.colors.onSecondaryContainer,
+                            color = GlanceTheme.colors.onPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -118,19 +128,19 @@ class WeatherGlanceWidget : GlanceAppWidget() {
             if (weather == null) {
                 Text(
                     text = "暂无缓存天气",
-                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp)
+                    style = TextStyle(color = secondaryText, fontSize = 14.sp)
                 )
                 Spacer(modifier = GlanceModifier.height(4.dp))
                 Text(
                     text = "点击右上角刷新或进入天气工具",
-                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp)
+                    style = TextStyle(color = secondaryText, fontSize = 11.sp)
                 )
             } else {
                 val aqiLabel = weather.euAqi?.let { " · AQI $it" }.orEmpty()
                 Text(
                     text = "${String.format(Locale.US, "%.1f", weather.currentTemp)}${weather.tempUnit} · ${weather.weatherDesc}",
                     style = TextStyle(
-                        color = GlanceTheme.colors.primary,
+                        color = accentText,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -139,7 +149,7 @@ class WeatherGlanceWidget : GlanceAppWidget() {
                 Text(
                     text = "${WidgetFormatters.formatShortSyncTime(weather.updatedAtMillis)}$aqiLabel",
                     style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
+                        color = secondaryText,
                         fontSize = 11.sp
                     )
                 )
@@ -147,3 +157,4 @@ class WeatherGlanceWidget : GlanceAppWidget() {
         }
     }
 }
+

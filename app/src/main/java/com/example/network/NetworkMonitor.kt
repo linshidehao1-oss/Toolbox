@@ -28,6 +28,7 @@ class NetworkMonitor(context: Context) {
             network: Network,
             networkCapabilities: NetworkCapabilities
         ) {
+            SafeUrlValidator.vpnTransportActive = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
             _isOnline.value = hasUsableInternet(networkCapabilities)
         }
     }
@@ -50,8 +51,15 @@ class NetworkMonitor(context: Context) {
 
     private fun checkCurrentConnectivity(): Boolean {
         val cm = connectivityManager ?: return false
-        val active = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(active) ?: return false
+        val active = cm.activeNetwork ?: run {
+            SafeUrlValidator.vpnTransportActive = false
+            return false
+        }
+        val caps = cm.getNetworkCapabilities(active) ?: run {
+            SafeUrlValidator.vpnTransportActive = false
+            return false
+        }
+        SafeUrlValidator.vpnTransportActive = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
         return hasUsableInternet(caps)
     }
 
@@ -60,7 +68,9 @@ class NetworkMonitor(context: Context) {
         val validatedOrTransport = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ||
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
         return hasInternet && validatedOrTransport
     }
 }
+

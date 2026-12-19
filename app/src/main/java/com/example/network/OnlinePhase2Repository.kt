@@ -284,16 +284,45 @@ class OnlinePhase2Repository(
         }
     }
 
+    internal val restCountriesFieldsQuery =
+        "name,cca2,flag,capital,region,population,area,idd,currencies,languages"
+
     suspend fun searchCountries(query: String): Result<List<CountryWikiInfo>> = withContext(Dispatchers.IO) {
         val clean = query.trim()
-        val url = if (clean.isBlank()) {
-            "https://restcountries.com/v3.1/all?fields=name,cca2,flag,capital,region,subregion,population,area,idd,currencies,languages,timezones,car,translations"
+        val hasCjk = clean.any { ch -> Character.UnicodeScript.of(ch.code) == Character.UnicodeScript.HAN }
+        val candidates = if (clean.isBlank()) {
+            listOf("https://restcountries.com/v3.1/all?fields=$restCountriesFieldsQuery")
         } else {
             val enc = URLEncoder.encode(clean, "UTF-8").replace("+", "%20")
-            "https://restcountries.com/v3.1/name/$enc?fields=name,cca2,flag,capital,region,subregion,population,area,idd,currencies,languages,timezones,car,translations"
+            if (hasCjk) {
+                listOf(
+                    "https://restcountries.com/v3.1/translation/$enc?fields=$restCountriesFieldsQuery",
+                    "https://restcountries.com/v3.1/name/$enc?fields=$restCountriesFieldsQuery"
+                )
+            } else {
+                listOf(
+                    "https://restcountries.com/v3.1/name/$enc?fields=$restCountriesFieldsQuery",
+                    "https://restcountries.com/v3.1/translation/$enc?fields=$restCountriesFieldsQuery"
+                )
+            }
         }
-        baseRepo.getString(url).map { body ->
-            OnlinePhase2Parsers.parseRestCountriesJson(body).sortedByDescending { it.population }.take(40)
+        var lastError: Throwable? = null
+        for (url in candidates) {
+            val res = baseRepo.getString(url)
+            if (res.isSuccess) {
+                val body = res.getOrThrow()
+                val parsed = OnlinePhase2Parsers.parseRestCountriesJson(body)
+                if (parsed.isNotEmpty()) {
+                    return@withContext Result.success(parsed.sortedByDescending { it.population }.take(40))
+                }
+            } else {
+                lastError = res.exceptionOrNull()
+            }
+        }
+        if (lastError != null && !lastError.message.orEmpty().contains("HTTP 404")) {
+            Result.failure(lastError)
+        } else {
+            Result.success(emptyList())
         }
     }
 

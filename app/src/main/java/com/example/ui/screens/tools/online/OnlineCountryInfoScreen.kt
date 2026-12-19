@@ -31,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,10 +62,11 @@ fun OnlineCountryInfoScreen(
     onToggleFavorite: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var query by rememberSaveable { mutableStateOf("China") }
+    var query by rememberSaveable { mutableStateOf("") }
     var countries by remember { mutableStateOf<List<CountryWikiInfo>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var autoLoaded by rememberSaveable { mutableStateOf(false) }
 
     fun searchCountries(q: String = query) {
         onRefreshConnectivity()
@@ -74,11 +76,18 @@ fun OnlineCountryInfoScreen(
             phase2Repo.searchCountries(q).fold(
                 onSuccess = {
                     countries = it
-                    if (it.isEmpty()) errorMsg = "未匹配到国家信息，可尝试英文名称或留空加载全球国家排行"
+                    if (it.isEmpty()) errorMsg = "未匹配到该国家或地区（请检查拼写，或留空浏览全球人口 Top 40）"
                 },
-                onFailure = { errorMsg = it.message ?: "国家档案查询失败" }
+                onFailure = { errorMsg = it.message ?: "国家档案查询失败，请检查网络连接" }
             )
             isLoading = false
+        }
+    }
+
+    LaunchedEffect(isOnline) {
+        if (isOnline && !autoLoaded && countries.isEmpty()) {
+            autoLoaded = true
+            searchCountries("")
         }
     }
 
@@ -128,7 +137,7 @@ fun OnlineCountryInfoScreen(
                             OutlinedTextField(
                                 value = query,
                                 onValueChange = { query = it },
-                                label = { Text("输入英文国家名（留空加载人口前40国家）") },
+                                label = { Text("输入中文或英文国家名（留空加载全球 Top 40）") },
                                 leadingIcon = { Icon(Icons.Rounded.Public, contentDescription = null) },
                                 singleLine = true,
                                 modifier = Modifier
@@ -228,7 +237,7 @@ fun OnlineCountryInfoScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "人口 ${nf.format(c.population)} · 面积 ${nf.format(c.areaKm2.toLong())} km² · ${c.drivingSide}",
+                                text = "人口 ${nf.format(c.population)} · 面积 ${nf.format(c.areaKm2.toLong())} km²",
                                 style = MaterialTheme.typography.bodySmall
                             )
                             Text("货币：${c.currencies}", style = MaterialTheme.typography.bodySmall)

@@ -8,11 +8,11 @@
 
 - **单机与联网彻底分离**：底部导航提供独立「单机」（46 项纯离线工具与小游戏）与「联网」（20 项免密钥公共接口工具，分 4 大分类 × 5 项）标签页。即使处于飞行模式或无网环境，「单机」全部效率工具与小游戏均可独立流畅使用。
 - **高自由度与免密钥开放接口**：联网工具全部对接无需 API Key 的免费公共接口，支持全币种/多语种/多国家可搜索弹窗选择器、自定义节点与参数筛选；仅在主动查询时发起请求，不含任何广告 SDK 或商业追踪。
-- **后台音频播放器与语音朗读**：内置基于 `MediaPlaybackService` 前台服务的全功能音频播放器，接入 **Radio Browser** 全球免费电台与 **Podcast RSS** 完整单集收听（支持全局迷你播放条、可拖动进度条、`-15s/+30s`、倍速、睡眠定时、锁屏/通知栏切歌与收藏订阅），并保留 iTunes 30 秒曲库试听与全站 TTS 语音朗读。
+- **音频播放器（本地音乐 + 电台/播客 + 试听）**：升级为 **Media3 ExoPlayer**（支持 HLS `.m3u8` 与 HTTP/HTTPS 容错），内置 `本地` / `电台` / `播客` / `试听` 四标签页，支持 MediaStore 本地音频扫描（或零权限文档选择器导入）、Radio Browser 全球电台、Podcast RSS 完整单集收听与 iTunes 30 秒试听。
 - **Material 3 与自适应布局**：遵循统一配色、排版与圆角规范，支持浅色 / 深色 / Material You 动态取色，适配竖屏、横屏与平板桌面级 NavigationRail。
-- **本地持久化存储**：基于 Room 与 DataStore 保存计算历史、提词器台本、待办任务、番茄专注统计、数日子、自定义转盘、比赛局分、小游戏最高纪录、常驻天气城市、RSS 订阅源、小组件与后台同步配置。
-- **按需后台、桌面小组件与系统快捷入口**：提供计时 (`specialUse`) 与语音/试听 (`mediaPlayback`) 前台服务、默认关闭的 WorkManager 省电后台同步、6 款 Jetpack Glance 交互式桌面小组件、4 项桌面长按快捷方式以及 2 个系统控制中心快捷磁贴。
-- **安全链接与防呆校验**：网络诊断、HTTP 调试台、SSL 体检、RSS 阅读与短链追踪内置安全地址校验（仅放行 `http`/`https` 公网域名，自动拦截内网、回环及保留 IP）。
+- **本地持久化存储**：基于 Room 与 DataStore 保存计算历史、提词器台本、待办任务、番茄专注统计、数日子、自定义转盘、比赛局分、小游戏最高纪录、常驻天气城市、RSS 订阅源、小组件透明度与后台同步配置。
+- **按需后台、透明动态小组件与系统快捷入口**：提供计时 (`specialUse`) 与语音/音频 (`mediaPlayback`) 前台服务、默认关闭的 WorkManager 省电后台同步、6 款支持透明动态外观（默认「轻雾玻璃 25%」）的 Jetpack Glance 桌面小组件、4 项桌面长按快捷方式以及 2 个系统控制中心快捷磁贴。
+- **安全链接与 VPN / Fake-IP 兼容**：网络诊断、HTTP 调试台、SSL 体检、RSS 阅读与短链追踪默认拦截直连内网/回环 IP，并支持「兼容 VPN / Fake-IP 代理模式」放行公网域名解析的 `127.x.x.x`（非 `127.0.0.1`）与 `198.18.0.0/15` 虚拟地址。
 
 ---
 
@@ -133,7 +133,7 @@
 - **导航**：Navigation Compose + `kotlinx.serialization` 类型安全路由
 - **本地存储**：Room (`KSP`) + Jetpack DataStore Preferences
 - **网络与安全**：OkHttp (`4.10.0`) + `ConnectivityManager.NetworkCallback` + 公网 IP/协议安全拦截器 + XXE 防护 XML 解析
-- **语音与图形**：Android `TextToSpeech` + `MediaPlayer`（`MediaSessionCompat` 媒体通知控制）、`Compose Canvas` 自定义矢量/图表绘制、ZXing Core (`3.5.3`) 二维码/条码编解码
+- **语音与图形**：**Media3 ExoPlayer (`1.5.1`)**（含 HLS 支持）+ **CameraX (`1.5.0`)** 实时扫码 + Android `TextToSpeech`（自动优选高质量语音）+ `Compose Canvas` 自定义矢量/图表绘制 + ZXing Core (`3.5.3`) 二维码/条码编解码
 - **系统适配**：`minSdk 24`（Android 7.0+） / `targetSdk 36`
 
 ---
@@ -208,5 +208,8 @@ git push origin v0.0.1.rc.01
 
 - **网络权限 (`INTERNET`, `ACCESS_NETWORK_STATE`)**：仅用于「联网」标签页内用户主动触发的公共接口查询，或您在「我的与设置」手动开启的后台定时同步；「单机」标签页内 46 项效率工具与小游戏全程零网络依赖。
 - **录音权限 (`RECORD_AUDIO`)**：仅在使用「分贝仪」工具时动态申请，用于实时采集环境音量，不录音也不保存文件。
+- **相机权限 (`CAMERA`)**：仅在您于「食品条码营养查验」或「短链展开与扫码」点击「相机扫码」时按需动态申请，用于实时预览并解码条码/二维码，不保存照片或视频。
+- **本地音频读取 (`READ_MEDIA_AUDIO` / Android 12 及以下 `READ_EXTERNAL_STORAGE`)**：仅在音频播放器「本地」标签页点击扫描本机音乐时按需申请；也可跳过权限使用系统文档选择器手动挑选音频文件。
 - **通知、前台服务与唤醒锁 (`POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK`)**：仅在您主动运行番茄专注/倒计时、电台/播客/语音后台播放或手动启用后台预警通知时按需使用，`WAKE_LOCK` 用于防止熄屏后音频流中断，任务结束后自动停止服务释放资源。
-- **媒体选择**：使用 Android 系统原生的 `PickVisualMedia` / `PickMultipleVisualMedia` 选择相册图片，无需申请读写外部存储权限。
+- **明文网络安全配置 (`network_security_config.xml`)**：仅作为部分老旧 HTTP 播客 RSS / 电台流的兼容兜底策略，所有接口均优先使用 HTTPS。
+- **相册图片选择**：使用 Android 系统原生的 `PickVisualMedia` / `PickMultipleVisualMedia` 选择相册图片，无需申请图片存储权限。

@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -97,7 +98,7 @@ fun OnlineMusicSearchScreen(
     Scaffold(
         topBar = {
             ToolTopAppBar(
-                title = "音频播放器 · 电台与播客",
+                title = "轻巧音频播放器",
                 isFavorite = isFavorite,
                 onBack = onBack,
                 onToggleFavorite = onToggleFavorite,
@@ -121,21 +122,28 @@ fun OnlineMusicSearchScreen(
                 Tab(
                     selected = activeTab == 0,
                     onClick = { activeTab = 0 },
-                    text = { Text("全球电台") },
-                    icon = { Icon(Icons.Rounded.Radio, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("audio_tab_radio")
+                    text = { Text("本地", maxLines = 1) },
+                    icon = { Icon(Icons.Rounded.LibraryMusic, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("audio_tab_local")
                 )
                 Tab(
                     selected = activeTab == 1,
                     onClick = { activeTab = 1 },
-                    text = { Text("完整播客") },
-                    icon = { Icon(Icons.Rounded.Podcasts, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.testTag("audio_tab_podcast")
+                    text = { Text("电台", maxLines = 1) },
+                    icon = { Icon(Icons.Rounded.Radio, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("audio_tab_radio")
                 )
                 Tab(
                     selected = activeTab == 2,
                     onClick = { activeTab = 2 },
-                    text = { Text("曲库试听") },
+                    text = { Text("播客", maxLines = 1) },
+                    icon = { Icon(Icons.Rounded.Podcasts, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.testTag("audio_tab_podcast")
+                )
+                Tab(
+                    selected = activeTab == 3,
+                    onClick = { activeTab = 3 },
+                    text = { Text("试听", maxLines = 1) },
                     icon = { Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.testTag("audio_tab_itunes")
                 )
@@ -148,7 +156,11 @@ fun OnlineMusicSearchScreen(
                 contentAlignment = Alignment.TopCenter
             ) {
                 when (activeTab) {
-                    0 -> RadioBrowserTab(
+                    0 -> LocalMusicTab(
+                        mediaState = mediaState,
+                        onShowMessage = ::showMessage
+                    )
+                    1 -> RadioBrowserTab(
                         audioRepo = audioRepo,
                         mediaState = mediaState,
                         favoriteStations = favoriteRadioStations,
@@ -157,7 +169,7 @@ fun OnlineMusicSearchScreen(
                         onRefreshConnectivity = onRefreshConnectivity,
                         onShowMessage = ::showMessage
                     )
-                    1 -> PodcastPlayerTab(
+                    2 -> PodcastPlayerTab(
                         audioRepo = audioRepo,
                         mediaState = mediaState,
                         subscribedShows = subscribedPodcasts,

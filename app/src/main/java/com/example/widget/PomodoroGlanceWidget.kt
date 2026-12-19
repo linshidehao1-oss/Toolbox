@@ -1,6 +1,9 @@
 package com.example.widget
 
 import android.content.Context
+import android.os.Build
+import android.os.SystemClock
+import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -8,6 +11,7 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.actionStartActivity
@@ -27,6 +31,9 @@ import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import com.example.R
+import com.example.data.PreferencesRepository
+import com.example.data.WidgetAppearanceSettings
 import com.example.data.local.ToolboxDatabase
 import com.example.model.ToolId
 import com.example.service.ActiveTimerController
@@ -50,8 +57,10 @@ class PomodoroGlanceWidget : GlanceAppWidget() {
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
 
-        val records = withContext(Dispatchers.IO) {
-            ToolboxDatabase.getInstance(context).pomodoroRecordDao().observeAll().first()
+        val (records, style) = withContext(Dispatchers.IO) {
+            val list = ToolboxDatabase.getInstance(context).pomodoroRecordDao().observeAll().first()
+            val appearance = PreferencesRepository(context).getWidgetAppearanceSnapshot()
+            list to appearance
         }
         val todayMinutes = records.filter { it.completedAt >= todayStart }.sumOf { it.minutes }
         val todayCount = records.count { it.completedAt >= todayStart }
@@ -64,7 +73,8 @@ class PomodoroGlanceWidget : GlanceAppWidget() {
                     todayMinutes = todayMinutes,
                     todayCount = todayCount,
                     isRunning = timerState.isRunning,
-                    remainingSeconds = timerState.remainingSeconds
+                    remainingSeconds = timerState.remainingSeconds,
+                    style = style
                 )
             }
         }
@@ -76,7 +86,8 @@ class PomodoroGlanceWidget : GlanceAppWidget() {
         todayMinutes: Int,
         todayCount: Int,
         isRunning: Boolean,
-        remainingSeconds: Int
+        remainingSeconds: Int,
+        style: WidgetAppearanceSettings
     ) {
         val openIntent = ToolboxLinks.createToolLaunchIntent(context, ToolId.POMODORO.key)
         val quickStartIntent = ToolboxLinks.createToolLaunchIntent(
@@ -84,16 +95,19 @@ class PomodoroGlanceWidget : GlanceAppWidget() {
             ToolId.POMODORO.key,
             ToolboxLinks.AUTO_ACTION_START_POMODORO
         )
-        val mins = remainingSeconds / 60
-        val secs = remainingSeconds % 60
-        val clockStr = "${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}"
+        val primaryText = WidgetStyleHelper.primaryTextColor(style)
+        val secondaryText = WidgetStyleHelper.secondaryTextColor(style)
+        val accentText = WidgetStyleHelper.accentTextColor(style)
 
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
-                .background(GlanceTheme.colors.surface)
-                .cornerRadius(20.dp)
+                .background(
+                    if (isRunning) WidgetStyleHelper.surfaceColor(style, dayTintRgb = 0xEEF2FF, nightTintRgb = 0x1E1B4B)
+                    else WidgetStyleHelper.surfaceColor(style)
+                )
+                .cornerRadius(22.dp)
                 .padding(14.dp)
                 .clickable(actionStartActivity(openIntent)),
             verticalAlignment = Alignment.CenterVertically
@@ -103,9 +117,9 @@ class PomodoroGlanceWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "番茄专注",
+                    text = if (isRunning) "专注计时中" else "番茄专注",
                     style = TextStyle(
-                        color = GlanceTheme.colors.onSurface,
+                        color = primaryText,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     ),
@@ -114,7 +128,7 @@ class PomodoroGlanceWidget : GlanceAppWidget() {
                 Text(
                     text = "今日 ${todayCount} 次",
                     style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
+                        color = secondaryText,
                         fontSize = 11.sp
                     )
                 )
@@ -122,30 +136,41 @@ class PomodoroGlanceWidget : GlanceAppWidget() {
 
             Spacer(modifier = GlanceModifier.height(6.dp))
 
-            Text(
-                text = if (isRunning) "专注中 $clockStr" else "已专注 $todayMinutes 分钟",
-                style = TextStyle(
-                    color = GlanceTheme.colors.primary,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold
+            if (isRunning && remainingSeconds > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                val baseMs = SystemClock.elapsedRealtime() + remainingSeconds * 1000L
+                val rv = RemoteViews(context.packageName, R.layout.widget_pomodoro_chronometer).apply {
+                    setChronometerCountDown(R.id.pomodoro_widget_chronometer, true)
+                    setChronometer(R.id.pomodoro_widget_chronometer, baseMs, "%s", true)
+                    val colorInt = if (style.textMode == "LIGHT") 0xFFE0E7FF.toInt() else 0xFF4338CA.toInt()
+                    setTextColor(R.id.pomodoro_widget_chronometer, colorInt)
+                }
+                AndroidRemoteViews(remoteViews = rv)
+            } else {
+                Text(
+                    text = "已专注 $todayMinutes 分钟",
+                    style = TextStyle(
+                        color = accentText,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 )
-            )
+            }
 
             Spacer(modifier = GlanceModifier.height(8.dp))
 
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .background(GlanceTheme.colors.primaryContainer)
+                    .background(WidgetStyleHelper.chipColor(style, if (isRunning) 0x059669 else 0x4F46E5))
                     .cornerRadius(12.dp)
                     .padding(vertical = 8.dp, horizontal = 10.dp)
                     .clickable(actionStartActivity(if (isRunning) openIntent else quickStartIntent)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (isRunning) "查看计时器" else "开始 25 分钟专注",
+                    text = if (isRunning) "查看实时计时器" else "开始 25 分钟专注",
                     style = TextStyle(
-                        color = GlanceTheme.colors.onPrimaryContainer,
+                        color = GlanceTheme.colors.onPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -154,3 +179,4 @@ class PomodoroGlanceWidget : GlanceAppWidget() {
         }
     }
 }
+

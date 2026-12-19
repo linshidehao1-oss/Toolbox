@@ -35,6 +35,8 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
+import com.example.data.PreferencesRepository
+import com.example.data.WidgetAppearanceSettings
 import com.example.data.local.TodoItemEntity
 import com.example.data.local.ToolboxDatabase
 import com.example.model.ToolId
@@ -72,8 +74,10 @@ class ToggleTodoWidgetAction : ActionCallback {
 class TodoGlanceWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val items = withContext(Dispatchers.IO) {
-            ToolboxDatabase.getInstance(context).todoItemDao().observeAll().first()
+        val (items, style) = withContext(Dispatchers.IO) {
+            val list = ToolboxDatabase.getInstance(context).todoItemDao().observeAll().first()
+            val appearance = PreferencesRepository(context).getWidgetAppearanceSnapshot()
+            list to appearance
         }
         val pendingCount = items.count { !it.isDone }
         val visibleItems = items.take(4)
@@ -83,7 +87,8 @@ class TodoGlanceWidget : GlanceAppWidget() {
                 TodoWidgetContent(
                     context = context,
                     pendingCount = pendingCount,
-                    items = visibleItems
+                    items = visibleItems,
+                    style = style
                 )
             }
         }
@@ -93,15 +98,19 @@ class TodoGlanceWidget : GlanceAppWidget() {
     private fun TodoWidgetContent(
         context: Context,
         pendingCount: Int,
-        items: List<TodoItemEntity>
+        items: List<TodoItemEntity>,
+        style: WidgetAppearanceSettings
     ) {
         val launchIntent = ToolboxLinks.createToolLaunchIntent(context, ToolId.TODO_LIST.key)
+        val primaryText = WidgetStyleHelper.primaryTextColor(style)
+        val secondaryText = WidgetStyleHelper.secondaryTextColor(style)
+
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
-                .background(GlanceTheme.colors.surface)
-                .cornerRadius(20.dp)
+                .background(WidgetStyleHelper.surfaceColor(style))
+                .cornerRadius(22.dp)
                 .padding(14.dp)
                 .clickable(actionStartActivity(launchIntent)),
             verticalAlignment = Alignment.Top
@@ -113,7 +122,7 @@ class TodoGlanceWidget : GlanceAppWidget() {
                 Text(
                     text = "待办清单",
                     style = TextStyle(
-                        color = GlanceTheme.colors.onSurface,
+                        color = primaryText,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     ),
@@ -121,7 +130,7 @@ class TodoGlanceWidget : GlanceAppWidget() {
                 )
                 Box(
                     modifier = GlanceModifier
-                        .background(GlanceTheme.colors.primaryContainer)
+                        .background(WidgetStyleHelper.chipColor(style, 0x4F46E5))
                         .cornerRadius(10.dp)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                         .clickable(actionStartActivity(launchIntent))
@@ -129,7 +138,7 @@ class TodoGlanceWidget : GlanceAppWidget() {
                     Text(
                         text = if (pendingCount > 0) "待完成 $pendingCount · +" else "+ 新建",
                         style = TextStyle(
-                            color = GlanceTheme.colors.onPrimaryContainer,
+                            color = GlanceTheme.colors.onPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -147,7 +156,7 @@ class TodoGlanceWidget : GlanceAppWidget() {
                     Text(
                         text = "暂无待办，点击添加今日任务",
                         style = TextStyle(
-                            color = GlanceTheme.colors.onSurfaceVariant,
+                            color = secondaryText,
                             fontSize = 13.sp
                         )
                     )
@@ -169,8 +178,8 @@ class TodoGlanceWidget : GlanceAppWidget() {
                             modifier = GlanceModifier
                                 .size(22.dp)
                                 .background(
-                                    if (todo.isDone) GlanceTheme.colors.primary
-                                    else GlanceTheme.colors.surfaceVariant
+                                    if (todo.isDone) WidgetStyleHelper.chipColor(style, 0x10B981)
+                                    else WidgetStyleHelper.subtleBoxColor(style)
                                 )
                                 .cornerRadius(6.dp),
                             contentAlignment = Alignment.Center
@@ -178,7 +187,7 @@ class TodoGlanceWidget : GlanceAppWidget() {
                             Text(
                                 text = if (todo.isDone) "✓" else "",
                                 style = TextStyle(
-                                    color = GlanceTheme.colors.onPrimary,
+                                    color = primaryText,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -189,7 +198,7 @@ class TodoGlanceWidget : GlanceAppWidget() {
                             text = todo.title,
                             maxLines = 1,
                             style = TextStyle(
-                                color = if (todo.isDone) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface,
+                                color = if (todo.isDone) secondaryText else primaryText,
                                 fontSize = 13.sp,
                                 textDecoration = if (todo.isDone) TextDecoration.LineThrough else TextDecoration.None
                             ),
@@ -201,3 +210,4 @@ class TodoGlanceWidget : GlanceAppWidget() {
         }
     }
 }
+

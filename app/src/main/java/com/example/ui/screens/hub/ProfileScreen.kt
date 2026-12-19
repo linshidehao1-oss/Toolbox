@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon as AndroidIcon
 import android.os.Build
@@ -35,10 +36,12 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
@@ -70,6 +73,7 @@ import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.BackgroundSyncSettings
+import com.example.data.WidgetAppearanceSettings
 import com.example.model.ToolboxCatalog
 import com.example.service.FillLightTileService
 import com.example.service.PomodoroTileService
@@ -82,6 +86,7 @@ import com.example.widget.DaysCounterWidgetReceiver
 import com.example.widget.PomodoroWidgetReceiver
 import com.example.widget.TodoWidgetReceiver
 import com.example.widget.WeatherWidgetReceiver
+import com.example.widget.WidgetStyleHelper
 
 private data class WidgetPinEntry(
     val title: String,
@@ -104,9 +109,13 @@ fun ProfileScreen(
     uiState: ToolboxUiState,
     localSummary: LocalDataSummary,
     backgroundSyncSettings: BackgroundSyncSettings = BackgroundSyncSettings(),
+    vpnFakeIpCompat: Boolean = true,
+    widgetAppearance: WidgetAppearanceSettings = WidgetAppearanceSettings(),
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onHapticChange: (Boolean) -> Unit,
+    onVpnFakeIpCompatChange: (Boolean) -> Unit = {},
+    onUpdateWidgetAppearance: ((WidgetAppearanceSettings) -> WidgetAppearanceSettings) -> Unit = {},
     onUpdateSyncSettings: ((BackgroundSyncSettings) -> BackgroundSyncSettings) -> Unit = {},
     onTriggerImmediateSync: () -> Unit = {},
     onShowMessage: (String) -> Unit = {},
@@ -251,7 +260,7 @@ fun ProfileScreen(
                     text = "1. 离线优先与模块隔离：「单机」四大模块共 ${ToolboxCatalog.offlineTools.size} 项效率工具与小游戏支持 100% 离线本地运行；「联网」标签页四大分类共 ${ToolboxCatalog.onlineTools.size} 项工具按需请求免密钥公共接口。\n\n" +
                         "2. 开源零追踪承诺：本应用为开源项目，不集成广告或第三方追踪分析 SDK，绝不收集或上传任何个人身份信息与操作日志；所有计算历史、提词台本、待办、分账、小组件缓存与游戏最高纪录均保存在本机私有沙盒。\n\n" +
                         "3. 前台服务与省电同步说明：仅当您主动启动番茄专注、多路倒计时或语音/试听播放时，应用才按 Android 系统规范启动对应的前台通知服务并在结束时自动停止；低功耗后台定时同步（WorkManager）默认关闭，仅在您手动开启后按 Wi-Fi 与电量约束刷新汇率、天气或地震/RSS 摘要。\n\n" +
-                        "4. 最小化权限说明：图片保存与扫码采用系统照片选择器及 MediaStore / FileProvider，无需存储权限；「分贝仪」仅按需请求麦克风（RECORD_AUDIO）；通知权限（POST_NOTIFICATIONS）仅在计时提醒或开启后台预警时按需申请。",
+                        "4. 最小化权限说明：图片保存与相册扫码采用系统照片选择器及 MediaStore / FileProvider；实时扫码功能仅在您主动点击「相机扫码」时按需请求相机（CAMERA）；本地音乐扫描按需申请音频读取（READ_MEDIA_AUDIO / 旧版 READ_EXTERNAL_STORAGE），也支持零权限系统文档选择器；「分贝仪」按需请求麦克风（RECORD_AUDIO）；通知权限（POST_NOTIFICATIONS）仅在计时提醒或开启后台预警时按需申请。",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -577,6 +586,44 @@ fun ProfileScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VpnKey,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "兼容 VPN / Fake-IP 代理模式",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "允许公网域名经代理返回 127.x.x.x / 198.18.x.x，直连内网 IP 与 localhost 仍会被拦截",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = vpnFakeIpCompat,
+                                onCheckedChange = onVpnFakeIpCompatChange,
+                                modifier = Modifier.testTag("vpn_fake_ip_compat_switch")
+                            )
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
                                 text = backgroundSyncSettings.lastSyncSummary.ifBlank { "尚未执行后台数据同步" },
                                 style = MaterialTheme.typography.bodySmall,
@@ -623,10 +670,64 @@ fun ProfileScreen(
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = "支持 6 款 Glance 桌面小组件、4 项长按快捷方式与 2 个状态栏磁贴",
+                                    text = "支持 6 款透明动态 Glance 小组件、4 项长按快捷方式与 2 个状态栏磁贴",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                        }
+
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "小组件背景透明度（默认轻雾玻璃 25%）",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    WidgetStyleHelper.opacityPresets.forEach { (pct, label) ->
+                                        FilterChip(
+                                            selected = widgetAppearance.opacityPercent == pct,
+                                            onClick = {
+                                                onUpdateWidgetAppearance { it.copy(opacityPercent = pct) }
+                                                onShowMessage("已切换小组件透明度：$label")
+                                            },
+                                            label = { Text(label) },
+                                            modifier = Modifier.testTag("widget_opacity_$pct")
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "小组件文字颜色",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    WidgetStyleHelper.textModeOptions.forEach { (mode, label) ->
+                                        FilterChip(
+                                            selected = widgetAppearance.textMode == mode,
+                                            onClick = {
+                                                onUpdateWidgetAppearance { it.copy(textMode = mode) }
+                                                onShowMessage("已切换小组件文字：$label")
+                                            },
+                                            label = { Text(label) },
+                                            modifier = Modifier.testTag("widget_text_mode_${mode.lowercase()}")
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -800,40 +901,91 @@ fun ProfileScreen(
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 1.dp
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Vibration,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Vibration,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.tertiary
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "触感震动反馈",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(
+                                        text = "点击计数器、计分板与按键时提供微震反馈",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = uiState.hapticEnabled,
+                                onCheckedChange = onHapticChange,
+                                modifier = Modifier.testTag("haptic_switch")
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = "触感震动反馈",
-                                    style = MaterialTheme.typography.titleMedium
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.RecordVoiceOver,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
-                                Text(
-                                    text = "点击计数器、计分板与按键时提供微震反馈",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "系统朗读语音包 (TTS)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "应用已自动优选高质量语音；可前往系统切换更自然的语音引擎",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    val launched = runCatching {
+                                        context.startActivity(
+                                            Intent("com.android.settings.TTS_SETTINGS")
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }.isSuccess
+                                    if (!launched) {
+                                        onShowMessage("无法直接打开系统语音设置，请在系统设置中搜索「文字转语音」")
+                                    }
+                                },
+                                modifier = Modifier.testTag("profile_tts_settings_button")
+                            ) {
+                                Text("切换语音包")
                             }
                         }
-                        Switch(
-                            checked = uiState.hapticEnabled,
-                            onCheckedChange = onHapticChange,
-                            modifier = Modifier.testTag("haptic_switch")
-                        )
                     }
                 }
             }

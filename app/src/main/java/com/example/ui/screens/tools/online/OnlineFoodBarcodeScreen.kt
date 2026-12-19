@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.AssistChip
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.example.network.FoodProductInfo
 import com.example.network.OnlinePhase2Repository
 import com.example.network.OnlineToolkitRepository
+import com.example.ui.components.CameraBarcodeScannerDialog
 import com.example.ui.components.ToolTopAppBar
 import com.example.ui.theme.AccentAmber
 import com.example.ui.theme.AccentCoral
@@ -77,6 +79,7 @@ fun OnlineFoodBarcodeScreen(
     var products by remember { mutableStateOf<List<FoodProductInfo>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var showCameraScanner by remember { mutableStateOf(false) }
 
     fun queryFood(q: String = inputQuery) {
         val clean = q.trim()
@@ -123,6 +126,20 @@ fun OnlineFoodBarcodeScreen(
                 )
             }
         }
+    }
+
+    if (showCameraScanner) {
+        CameraBarcodeScannerDialog(
+            title = "扫描食品条形码",
+            hintText = "将食品包装条形码放入框内（支持 EAN-13 / EAN-8 / UPC）",
+            barcodeOnly = true,
+            onDismiss = { showCameraScanner = false },
+            onCodeDetected = { code ->
+                showCameraScanner = false
+                inputQuery = code
+                if (isOnline) queryFood(code)
+            }
+        )
     }
 
     Scaffold(
@@ -201,26 +218,38 @@ fun OnlineFoodBarcodeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 FilledTonalButton(
+                                    onClick = { showCameraScanner = true },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("food_camera_scan_button")
+                                ) {
+                                    Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("相机扫码")
+                                }
+                                FilledTonalButton(
                                     onClick = {
                                         photoPicker.launch(
                                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                         )
                                     },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("food_album_scan_button")
                                 ) {
                                     Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text("相册扫码")
                                 }
-                                Button(
-                                    onClick = { queryFood() },
-                                    enabled = isOnline && !isLoading && inputQuery.isNotBlank(),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("food_search_button")
-                                ) {
-                                    Text(if (isLoading) "查验中…" else "查询营养配料")
-                                }
+                            }
+                            Button(
+                                onClick = { queryFood() },
+                                enabled = isOnline && !isLoading && inputQuery.isNotBlank(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("food_search_button")
+                            ) {
+                                Text(if (isLoading) "查验中…" else "查询营养配料")
                             }
                         }
                     }

@@ -32,6 +32,8 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,6 +66,7 @@ import com.example.network.OnlinePayloadParsers
 import com.example.network.OnlineToolkitRepository
 import com.example.network.SafeUrlValidator
 import com.example.network.UrlExpandResult
+import com.example.ui.components.CameraBarcodeScannerDialog
 import com.example.ui.components.CopyableResultCard
 import com.example.ui.components.ToolTopAppBar
 import com.example.ui.theme.AccentAmber
@@ -91,6 +94,7 @@ fun OnlineUrlExpandScreen(
     var expandResult by remember { mutableStateOf<UrlExpandResult?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var showCameraScanner by remember { mutableStateOf(false) }
 
     val selectedUaString = when (uaMode) {
         "desktop" -> "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -142,6 +146,25 @@ fun OnlineUrlExpandScreen(
                 isLoading = false
             }
         }
+    }
+
+    if (showCameraScanner) {
+        CameraBarcodeScannerDialog(
+            title = "扫描网址二维码",
+            hintText = "将二维码或链接码放入框内即可自动识别还原",
+            barcodeOnly = false,
+            onDismiss = { showCameraScanner = false },
+            onCodeDetected = { decoded ->
+                showCameraScanner = false
+                qrRawDecoded = decoded
+                if (decoded.startsWith("http://", true) || decoded.startsWith("https://", true)) {
+                    urlInput = decoded
+                    if (isOnline) traceUrl(decoded)
+                } else {
+                    scope.launch { snackbarHostState.showSnackbar("已识别二维码文本内容") }
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -221,6 +244,16 @@ fun OnlineUrlExpandScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                FilledTonalButton(
+                                    onClick = { showCameraScanner = true },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("url_camera_scan_button")
+                                ) {
+                                    Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("相机扫码")
+                                }
                                 OutlinedButton(
                                     onClick = {
                                         photoPickerLauncher.launch(
@@ -231,11 +264,15 @@ fun OnlineUrlExpandScreen(
                                         .weight(1f)
                                         .testTag("url_qr_pick_button")
                                 ) {
-                                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("扫码")
+                                    Text("相册扫码")
                                 }
-
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 OutlinedButton(
                                     onClick = {
                                         val cleaned = OnlinePayloadParsers.stripTrackingParams(urlInput)
@@ -258,7 +295,7 @@ fun OnlineUrlExpandScreen(
                                     onClick = { traceUrl() },
                                     enabled = isOnline && !isLoading && urlInput.isNotBlank(),
                                     modifier = Modifier
-                                        .weight(1.2f)
+                                        .weight(1.3f)
                                         .testTag("url_expand_trace_button")
                                 ) {
                                     Text(if (isLoading) "追踪中…" else "还原追踪")

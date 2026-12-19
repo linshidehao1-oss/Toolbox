@@ -71,3 +71,11 @@
     *** Companion;
 }
 
+# Media3 ExoPlayer optional decoders & annotations
+-dontwarn androidx.media3.**
+-keepclassmembers class * implements androidx.media3.exoplayer.source.MediaSource$Factory {
+    public <init>(...);
+}
+
+# CameraX optional warnings
+-dontwarn androidx.camera.**

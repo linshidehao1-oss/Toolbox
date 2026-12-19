@@ -189,6 +189,8 @@ data class DictLookupResult(
     val word: String,
     val phonetic: String?,
     val audioUrl: String? = null,
+    val audioUrlUs: String? = null,
+    val audioUrlUk: String? = null,
     val meanings: List<DictMeaningGroup>
 )
 
@@ -399,11 +401,14 @@ object OnlinePayloadParsers {
             ?: first["phonetics"]?.jsonArray?.firstNotNullOfOrNull { p ->
                 p.jsonObject["text"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
             }
-        val audioUrl = first["phonetics"]?.jsonArray?.firstNotNullOfOrNull { p ->
+        val allAudioUrls = first["phonetics"]?.jsonArray?.mapNotNull { p ->
             val raw = p.jsonObject["audio"]?.jsonPrimitive?.contentOrNull?.trim()
                 ?.let { if (it.startsWith("//")) "https:$it" else it }
             raw?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
-        }
+        }.orEmpty().distinct()
+        val audioUs = allAudioUrls.firstOrNull { it.contains("-us.", true) || it.contains("_us", true) || it.contains("us-", true) }
+        val audioUk = allAudioUrls.firstOrNull { it.contains("-uk.", true) || it.contains("-gb.", true) || it.contains("_uk", true) }
+        val audioUrl = audioUs ?: audioUk ?: allAudioUrls.firstOrNull()
         val meanings = first["meanings"]?.jsonArray?.mapNotNull { m ->
             val mo = m.jsonObject
             val pos = mo["partOfSpeech"]?.jsonPrimitive?.contentOrNull ?: "meaning"
@@ -415,7 +420,14 @@ object OnlinePayloadParsers {
             }?.take(2).orEmpty()
             if (defs.isEmpty()) null else DictMeaningGroup(pos, defs, examples)
         }.orEmpty()
-        DictLookupResult(word = word, phonetic = phonetic, audioUrl = audioUrl, meanings = meanings)
+        DictLookupResult(
+            word = word,
+            phonetic = phonetic,
+            audioUrl = audioUrl,
+            audioUrlUs = audioUs,
+            audioUrlUk = audioUk,
+            meanings = meanings
+        )
     }.getOrNull()
 
     fun parseMyMemoryJson(body: String, sourceText: String, langPair: String): TranslateResult? = runCatching {

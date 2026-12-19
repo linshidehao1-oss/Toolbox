@@ -1,6 +1,11 @@
 package com.example.ui.screens.tools.efficiency
 
+import android.content.Context
+import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -26,11 +31,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -50,6 +57,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -80,12 +88,67 @@ enum class BreathingProtocol(
     COHERENT_55("5-5 减压", "吸5秒 · 呼5秒，温和调整心率呼吸平衡", 5, 0, 5, 0)
 }
 
+private enum class VibrationIntensity(
+    val label: String,
+    val amplitude: Int,
+    val durationScale: Float
+) {
+    GENTLE("轻柔", 130, 0.78f),
+    STANDARD("标准", 210, 1.0f),
+    STRONG("强劲", 255, 1.32f)
+}
+
 private enum class BreathPhase(val label: String) {
     READY("准备开始"),
     INHALE("慢慢吸气"),
     HOLD_FULL("屏住呼吸"),
     EXHALE("缓缓吐气"),
     HOLD_EMPTY("保持放松")
+}
+
+private fun resolveVibrator(context: Context): Vibrator? {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+        vm?.defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    }
+}
+
+private fun triggerBreathingVibration(
+    context: Context,
+    phase: BreathPhase,
+    intensity: VibrationIntensity
+): Boolean {
+    val vibrator = resolveVibrator(context) ?: return false
+    if (!vibrator.hasVibrator()) return false
+    val amp = intensity.amplitude.coerceIn(1, 255)
+    val scale = intensity.durationScale
+    fun d(ms: Long) = (ms * scale).toLong().coerceAtLeast(35L)
+
+    val (timings, amplitudes) = when (phase) {
+        BreathPhase.INHALE -> longArrayOf(0L, d(140L), 80L, d(180L)) to intArrayOf(0, (amp * 0.8f).toInt().coerceAtLeast(1), 0, amp)
+        BreathPhase.HOLD_FULL -> longArrayOf(0L, d(90L), 80L, d(90L)) to intArrayOf(0, amp, 0, amp)
+        BreathPhase.EXHALE -> longArrayOf(0L, d(300L)) to intArrayOf(0, (amp * 0.9f).toInt().coerceAtLeast(1))
+        BreathPhase.HOLD_EMPTY -> longArrayOf(0L, d(120L)) to intArrayOf(0, (amp * 0.75f).toInt().coerceAtLeast(1))
+        BreathPhase.READY -> longArrayOf(0L, d(140L), 80L, d(180L)) to intArrayOf(0, amp, 0, amp)
+    }
+
+    return runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val effect = if (vibrator.hasAmplitudeControl()) {
+                VibrationEffect.createWaveform(timings, amplitudes, -1)
+            } else {
+                VibrationEffect.createWaveform(timings, -1)
+            }
+            vibrator.vibrate(effect)
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(timings, -1)
+        }
+        true
+    }.getOrDefault(false)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -96,11 +159,13 @@ fun BreathingScreen(
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val view = LocalView.current
     var protocol by remember { mutableStateOf(BreathingProtocol.SLEEP_478) }
     var targetMinutes by remember { mutableIntStateOf(3) } // 0 = unlimited
     var hapticCue by remember { mutableStateOf(true) }
+    var vibIntensity by remember { mutableStateOf(VibrationIntensity.STANDARD) }
     var isRunning by remember { mutableStateOf(false) }
 
     var phase by remember { mutableStateOf(BreathPhase.READY) }
@@ -115,7 +180,7 @@ fun BreathingScreen(
         onDispose { view.keepScreenOn = prev }
     }
 
-    LaunchedEffect(isRunning, protocol, targetMinutes, hapticCue, hapticEnabled) {
+    LaunchedEffect(isRunning, protocol, targetMinutes, hapticCue, vibIntensity, hapticEnabled) {
         if (!isRunning) {
             phase = BreathPhase.READY
             orbScale = 0.58f
@@ -140,7 +205,10 @@ fun BreathingScreen(
                 if (!isActive) break
                 phase = stepPhase
                 if (hapticEnabled && hapticCue) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    val vibrated = triggerBreathingVibration(context, stepPhase, vibIntensity)
+                    if (!vibrated) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
                 }
                 val stepStartMs = SystemClock.elapsedRealtime()
                 val durationMs = durationSec * 1000L
@@ -321,8 +389,45 @@ fun BreathingScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("吸呼切换轻震动提示（闭眼可用）", style = MaterialTheme.typography.bodyMedium)
+                    Text("吸呼切换震动提示（闭眼可用）", style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = hapticCue, onCheckedChange = { hapticCue = it })
+                }
+
+                if (hapticCue) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            VibrationIntensity.entries.forEach { level ->
+                                FilterChip(
+                                    selected = vibIntensity == level,
+                                    onClick = {
+                                        vibIntensity = level
+                                        if (hapticEnabled) {
+                                            if (!triggerBreathingVibration(context, BreathPhase.HOLD_FULL, level)) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            }
+                                        }
+                                    },
+                                    label = { Text(level.label) }
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (!triggerBreathingVibration(context, BreathPhase.INHALE, vibIntensity)) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                            },
+                            modifier = Modifier.testTag("breathing_test_vibrate_button")
+                        ) {
+                            Icon(Icons.Rounded.Vibration, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("试震")
+                        }
+                    }
                 }
 
                 Button(

@@ -213,6 +213,8 @@ fun ToolboxApp(
     val rssFeeds by viewModel.rssFeeds.collectAsStateWithLifecycle()
     val savedWeatherCities by viewModel.savedWeatherCities.collectAsStateWithLifecycle()
     val backgroundSyncSettings by viewModel.backgroundSyncSettings.collectAsStateWithLifecycle()
+    val vpnFakeIpCompat by viewModel.vpnFakeIpCompat.collectAsStateWithLifecycle()
+    val widgetAppearance by viewModel.widgetAppearance.collectAsStateWithLifecycle()
     val favoriteRadioStations by viewModel.favoriteRadioStations.collectAsStateWithLifecycle()
     val subscribedPodcasts by viewModel.subscribedPodcasts.collectAsStateWithLifecycle()
     val mediaState by BackgroundMediaController.state.collectAsStateWithLifecycle()
@@ -479,9 +481,13 @@ fun ToolboxApp(
                             uiState = uiState,
                             localSummary = localSummary,
                             backgroundSyncSettings = backgroundSyncSettings,
+                            vpnFakeIpCompat = vpnFakeIpCompat,
+                            widgetAppearance = widgetAppearance,
                             onThemeModeChange = viewModel::setThemeMode,
                             onDynamicColorChange = viewModel::setDynamicColor,
                             onHapticChange = viewModel::setHapticEnabled,
+                            onVpnFakeIpCompatChange = viewModel::setVpnFakeIpCompat,
+                            onUpdateWidgetAppearance = viewModel::updateWidgetAppearance,
                             onUpdateSyncSettings = viewModel::updateBackgroundSyncSettings,
                             onTriggerImmediateSync = viewModel::triggerImmediateBackgroundSync,
                             onShowMessage = { msg ->

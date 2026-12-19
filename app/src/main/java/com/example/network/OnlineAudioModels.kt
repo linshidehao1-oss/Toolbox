@@ -64,8 +64,8 @@ object OnlineAudioParsers {
                 ?: obj["url"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.startsWith("http") }
                 ?: return@mapNotNull null
             if (rawName.isBlank()) return@mapNotNull null
-            // Skip HLS playlist urls that MediaPlayer may reject sporadically on older Android
-            if (stream.lowercase().endsWith(".m3u8") || stream.lowercase().endsWith(".pls")) {
+            // ExoPlayer with media3-exoplayer-hls supports .m3u8 natively; skip only .pls text playlists
+            if (stream.lowercase().endsWith(".pls")) {
                 return@mapNotNull null
             }
             if (!seenUrls.add(stream)) return@mapNotNull null
@@ -93,7 +93,11 @@ object OnlineAudioParsers {
                 bitrateKbps = bitrate,
                 votes = votes
             )
-        }
+        }.sortedWith(
+            compareByDescending<RadioStationItem> { it.streamUrl.startsWith("https://", ignoreCase = true) }
+                .thenByDescending { it.votes }
+                .thenByDescending { it.bitrateKbps }
+        )
     }.getOrDefault(emptyList())
 
     fun parseItunesPodcastSearchJson(body: String): List<PodcastShowItem> = runCatching {
@@ -124,35 +128,73 @@ object OnlineAudioParsers {
         }
     }.getOrDefault(emptyList())
 
+    private val audioExtensions = listOf(".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".flac", ".m3u8")
+
+    private fun isLikelyAudioUrl(url: String, mimeType: String): Boolean {
+        val m = mimeType.lowercase().trim()
+        if (m.startsWith("audio/") || m.contains("mpeg") || m.contains("mp4") || m.contains("ogg") || m.contains("aac") || m.contains("m3u8")) {
+            return true
+        }
+        val pathOnly = url.substringBefore('?').substringBefore('#').lowercase()
+        if (audioExtensions.any { pathOnly.endsWith(it) }) return true
+        // Accept empty or generic binary MIME types when from <enclosure>
+        return m.isBlank() || m.contains("octet-stream") || m.contains("application/xml")
+    }
+
+    private fun extractEpisodeAudioUrl(el: Element): String? {
+        val enclNodes = el.getElementsByTagName("enclosure")
+        for (j in 0 until enclNodes.length) {
+            val encl = enclNodes.item(j) as? Element ?: continue
+            val url = encl.getAttribute("url").trim()
+            if (url.startsWith("http") && isLikelyAudioUrl(url, encl.getAttribute("type"))) {
+                return url
+            }
+        }
+        val mediaNodes = el.getElementsByTagName("media:content")
+        for (j in 0 until mediaNodes.length) {
+            val mc = mediaNodes.item(j) as? Element ?: continue
+            val url = mc.getAttribute("url").trim()
+            if (url.startsWith("http") && isLikelyAudioUrl(url, mc.getAttribute("type"))) {
+                return url
+            }
+        }
+        val linkNodes = el.getElementsByTagName("link")
+        for (j in 0 until linkNodes.length) {
+            val lk = linkNodes.item(j) as? Element ?: continue
+            val rel = lk.getAttribute("rel").lowercase()
+            val href = lk.getAttribute("href").trim()
+            if (rel == "enclosure" && href.startsWith("http") && isLikelyAudioUrl(href, lk.getAttribute("type"))) {
+                return href
+            }
+        }
+        return null
+    }
+
     fun parsePodcastRssXml(xml: String, fallbackShowTitle: String = "播客节目"): Pair<String, List<PodcastEpisodeItem>> {
         val doc = parseSecureXml(xml) ?: return fallbackShowTitle to emptyList()
         val channelEl = doc.getElementsByTagName("channel").item(0) as? Element
-        val showTitle = channelEl?.firstDirectChildText("title")
+        val feedEl = doc.getElementsByTagName("feed").item(0) as? Element
+        val showTitle = (channelEl?.firstDirectChildText("title") ?: feedEl?.firstDirectChildText("title"))
             ?.let(OnlinePhase2Parsers::stripHtmlTags)
             ?.takeIf { it.isNotBlank() }
             ?: fallbackShowTitle
 
         val itemNodes = doc.getElementsByTagName("item")
+        val entryNodes = if (itemNodes.length > 0) itemNodes else doc.getElementsByTagName("entry")
         val episodes = mutableListOf<PodcastEpisodeItem>()
-        for (i in 0 until itemNodes.length) {
-            val el = itemNodes.item(i) as? Element ?: continue
-            val encl = el.getElementsByTagName("enclosure").item(0) as? Element ?: continue
-            val audioUrl = encl.getAttribute("url").trim()
-            if (!audioUrl.startsWith("http")) continue
-            val mimeType = encl.getAttribute("type").lowercase()
-            if (mimeType.isNotBlank() && !mimeType.startsWith("audio/") && !mimeType.contains("mpeg") && !mimeType.contains("mp4") && !mimeType.contains("ogg")) {
-                continue
-            }
+        for (i in 0 until entryNodes.length) {
+            val el = entryNodes.item(i) as? Element ?: continue
+            val audioUrl = extractEpisodeAudioUrl(el) ?: continue
             val title = el.firstDirectChildText("title")
                 ?.let(OnlinePhase2Parsers::stripHtmlTags)
                 ?.takeIf { it.isNotBlank() }
                 ?: "第 ${i + 1} 期"
-            val pubDate = el.firstDirectChildText("pubDate", "dc:date").orEmpty().take(16)
+            val pubDate = el.firstDirectChildText("pubDate", "published", "updated", "dc:date").orEmpty().take(16)
             val durationRaw = el.firstDirectChildText("itunes:duration", "duration").orEmpty()
             val durationSec = parseItunesDurationToSec(durationRaw)
-            val descRaw = el.firstDirectChildText("itunes:subtitle", "description", "content:encoded").orEmpty()
+            val descRaw = el.firstDirectChildText("itunes:subtitle", "description", "summary", "content:encoded", "content").orEmpty()
             val summary = OnlinePhase2Parsers.stripHtmlTags(descRaw).take(180)
-            val guid = el.firstDirectChildText("guid")?.takeIf { it.isNotBlank() } ?: audioUrl
+            val guid = el.firstDirectChildText("guid", "id")?.takeIf { it.isNotBlank() } ?: audioUrl
             episodes.add(
                 PodcastEpisodeItem(
                     id = "pod_${guid.hashCode()}_$i",

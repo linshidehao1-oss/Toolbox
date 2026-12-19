@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SettingsVoice
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AssistChip
@@ -380,12 +381,40 @@ fun OnlineDictWikiScreen(
                 }
 
                 item {
-                    SpeechSpeedStrip(
-                        speechRate = speechPlayer.speechRate,
-                        isPlaying = speechPlayer.isPlaying,
-                        onRateChange = { speechPlayer.speechRate = it },
-                        onStopAll = { speechPlayer.stopAll() }
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SpeechSpeedStrip(
+                            speechRate = speechPlayer.speechRate,
+                            isPlaying = speechPlayer.isPlaying,
+                            onRateChange = { speechPlayer.speechRate = it },
+                            onStopAll = { speechPlayer.stopAll() }
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "已优先自动选择高清神经语音，词典支持真人原声",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+                                    }.onFailure {
+                                        scope.launch { snackbarHostState.showSnackbar("请在系统设置 → 辅助功能 / 语言 → 文字转语音中切换更自然的语音包") }
+                                    }
+                                },
+                                modifier = Modifier.testTag("dict_open_tts_settings")
+                            ) {
+                                Icon(Icons.Rounded.SettingsVoice, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("切换语音包")
+                            }
+                        }
+                    }
                 }
 
                 when (activeTab) {
@@ -477,27 +506,83 @@ fun OnlineDictWikiScreen(
                                                 Text(dict.phonetic, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                                             }
                                         }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            val wordPlaying = speechPlayer.isPlaying && speechPlayer.activeUtteranceId == "dict_word"
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    speechPlayer.playAudioUrlOrTts(
-                                                        audioUrl = dict.audioUrl,
-                                                        fallbackText = dict.word,
-                                                        fallbackLangCode = "en",
-                                                        tagId = "dict_word",
-                                                        onNotice = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            val usUrl = dict.audioUrlUs
+                                            val ukUrl = dict.audioUrlUk
+                                            if (!usUrl.isNullOrBlank() && !ukUrl.isNullOrBlank()) {
+                                                val usPlaying = speechPlayer.isPlaying && speechPlayer.activeUtteranceId == "dict_word_us"
+                                                val ukPlaying = speechPlayer.isPlaying && speechPlayer.activeUtteranceId == "dict_word_uk"
+                                                FilledTonalButton(
+                                                    onClick = {
+                                                        speechPlayer.playAudioUrlOrTts(
+                                                            audioUrl = usUrl,
+                                                            fallbackText = dict.word,
+                                                            fallbackLangCode = "en-US",
+                                                            tagId = "dict_word_us",
+                                                            onNotice = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                                        )
+                                                    },
+                                                    modifier = Modifier.testTag("dict_speak_word_us")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (usPlaying) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
                                                     )
-                                                },
-                                                modifier = Modifier.testTag("dict_speak_word")
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (wordPlaying) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(if (wordPlaying) "停止" else if (dict.audioUrl != null) "真人发音" else "朗读")
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(if (usPlaying) "停止" else "美音·真人")
+                                                }
+                                                FilledTonalButton(
+                                                    onClick = {
+                                                        speechPlayer.playAudioUrlOrTts(
+                                                            audioUrl = ukUrl,
+                                                            fallbackText = dict.word,
+                                                            fallbackLangCode = "en-GB",
+                                                            tagId = "dict_word_uk",
+                                                            onNotice = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                                        )
+                                                    },
+                                                    modifier = Modifier.testTag("dict_speak_word_uk")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (ukPlaying) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(if (ukPlaying) "停止" else "英音·真人")
+                                                }
+                                            } else {
+                                                val wordPlaying = speechPlayer.isPlaying && speechPlayer.activeUtteranceId == "dict_word"
+                                                FilledTonalButton(
+                                                    onClick = {
+                                                        speechPlayer.playAudioUrlOrTts(
+                                                            audioUrl = dict.audioUrl,
+                                                            fallbackText = dict.word,
+                                                            fallbackLangCode = "en",
+                                                            tagId = "dict_word",
+                                                            onNotice = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                                                        )
+                                                    },
+                                                    modifier = Modifier.testTag("dict_speak_word")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (wordPlaying) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        when {
+                                                            wordPlaying -> "停止"
+                                                            dict.audioUrl != null -> "真人发音"
+                                                            else -> "系统 TTS"
+                                                        }
+                                                    )
+                                                }
                                             }
                                             OutlinedButton(
                                                 onClick = {
